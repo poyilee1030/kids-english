@@ -1,4 +1,4 @@
-// 用 headless Chrome 真的翻完 26 張字卡,再關掉伺服器重新載入看離線。
+// 用 headless Chrome 真的翻完 26 張字卡、玩幾關遊戲,再關掉伺服器重新載入看離線。
 // 零相依:直接講 DevTools Protocol。截圖放在 --shots <資料夾>(選用)。
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -133,7 +133,7 @@ async function main() {
       await resize(w, h);
       await sleep(150);
       const bad = await run(`(() => {
-        const nodes = [...document.querySelectorAll('button')].filter((n) => getComputedStyle(n).visibility !== 'hidden');
+        const nodes = [...document.querySelectorAll('button, .stars, #level, #trophy')].filter((n) => n.offsetWidth && getComputedStyle(n).visibility !== 'hidden');
         const box = (n) => { let x = 0, y = 0; for (let m = n; m; m = m.offsetParent) { x += m.offsetLeft; y += m.offsetTop; } return { l: x, t: y, r: x + n.offsetWidth, b: y + n.offsetHeight }; };
         const floor = document.querySelector('.ground').offsetTop + 1;
         const out = [];
@@ -181,6 +181,87 @@ async function main() {
   await shows('z');
   await tap('#prev');
   await shows('y');
+
+  // 遊戲:選錯留在同一關、選對才過關;直到 2 選 1 和 3 選 1 都看過。
+  await tap('#play');
+  const sizes = new Set();
+  const lit = `document.querySelectorAll('#stars .on').length`;
+  assert.equal(await run('level.textContent'), '1 / 10');
+  let passed = 0;
+  while (sizes.size < 2 || passed < 6) {
+    assert.ok(passed < 25, '一直沒出現兩種題型');
+    await until(`!document.querySelector('.right') && document.querySelectorAll('.option').length > 0`, '下一關');
+    const [target, options] = await run(`[game.dataset.target, [...document.querySelectorAll('.option')].map((o) => o.dataset.letter)]`);
+    assert.equal(await said(), target, '念出題目');
+    if (!sizes.has(options.length)) {
+      sizes.add(options.length);
+      await fits(`game-${options.length}`);
+      for (const [w, h] of [[1080, 810], [810, 1080]]) {
+        await resize(w, h);
+        const over = await run(`[...document.querySelectorAll('.option')].some((o) => { const t = o.textContent; o.textContent = 'Ww'; const bad = o.scrollWidth > o.clientWidth; o.textContent = t; return bad; })`);
+        assert.ok(!over, `最寬的 Ww 超出選項 ${options.length} ${w}×${h}`);
+      }
+      await resize(1080, 810);
+      await sleep(150);
+      const wrong = options.find((l) => l !== target);
+      const before = await run('__said.length');
+      await tap(`.option[data-letter="${wrong}"]`);
+      assert.ok(await run(`document.querySelector('.option[data-letter="${wrong}"]').disabled`), '選錯的卡不能再選');
+      await sleep(1500);
+      assert.equal(await run('game.dataset.target'), target, '選錯不能過關');
+      assert.deepEqual(await run(`__said.slice(${before})`), [target], '選錯後再念一次題目');
+      assert.equal(await run(lit), passed % 5, '選錯不加星也不扣星');
+      await shot(`game-wrong-${options.length}`);
+    }
+    await tap(`.option[data-letter="${target}"]`);
+    passed++;
+    assert.equal(await said(), 'Yes!');
+    assert.equal(await run(lit), passed % 5 || (passed ? 5 : 0));
+    if (passed === 1) await shot('game-right');
+    if (passed % 5 === 0) {
+      await until(`!document.getElementById('clear').hidden`, '過關畫面');
+      assert.equal(await said(), 'Great job!');
+      assert.equal(await run(`trophy.offsetWidth`), 0, '還沒全破不該有獎盃');
+      if (passed === 5) await fits('game-clear');
+      await tap('#go');
+      assert.equal(await run('level.textContent'), `${passed / 5 + 1} / 10`);
+      assert.equal(await run(lit), 0, '新的一關從 0 顆星開始');
+    }
+  }
+  // 答對後馬上離開,不能在字卡畫面冒出下一題的聲音。
+  await tap('#back');
+  await shows('y');
+  await sleep(1500);
+  assert.equal(await said(), 'Yes!');
+
+  // 再進遊戲從上次那一關開始;壞掉的存檔從第 1 關開始。
+  const reached = Math.floor(passed / 5) + 1;
+  await tap('#play');
+  assert.equal(await run('level.textContent'), `${reached} / 10`, '記住玩到第幾關');
+  await tap('#back');
+  for (const bad of ['99', 'x', '2.5', '-1']) {
+    await run(`localStorage.setItem('abc-level', '${bad}')`);
+    await tap('#play');
+    assert.equal(await run('level.textContent'), '1 / 10', `存檔是 ${bad}`);
+    await tap('#back');
+  }
+
+  // 第 10 關過了就是全破:獎盃 → 回字卡 → 下次從第 1 關開始。
+  await run(`localStorage.setItem('abc-level', '10')`);
+  await tap('#play');
+  for (let i = 0; i < 5; i++) {
+    await until(`!document.querySelector('.right')`, '下一題');
+    await tap(`.option[data-letter="${await run('game.dataset.target')}"]`);
+  }
+  await until(`!document.getElementById('clear').hidden`, '全破畫面');
+  assert.equal(await said(), 'You did it!');
+  assert.ok(await run(`trophy.offsetWidth > 0`), '全破要有獎盃');
+  await fits('game-finish');
+  await tap('#go');
+  await shows('y');
+  await tap('#play');
+  assert.equal(await run('level.textContent'), '1 / 10', '全破後從第 1 關開始');
+  await tap('#back');
 
   // 關掉伺服器再重新載入 = 離線;同時確認會從上次的字母繼續。
   await run('navigator.serviceWorker.ready.then(() => true)');

@@ -36,9 +36,13 @@ button {
 button:active { transform: translateY(1vmin); }
 button:focus-visible { outline: 6px solid #fff; outline-offset: 4px; }
 
-#stage {
+main {
   position: absolute;
   inset: env(safe-area-inset-top) 0 var(--soil);
+}
+[hidden] { display: none !important; }
+
+#cards {
   display: grid;
   grid-template: "prev card next" / auto auto auto;
   place-content: center;
@@ -47,20 +51,22 @@ button:focus-visible { outline: 6px solid #fff; outline-offset: 4px; }
 }
 
 /* 字型要像手寫:a、g 是單層的寫法,大寫 I 和小寫 l 分得出來。iPad 和 Mac 都內建 Chalkboard SE。 */
+#card, .option {
+  background: var(--cream);
+  box-shadow: inset 0 -2.4vmin 0 var(--edge);
+  font: 700 var(--size, 38vmin)/1 "Chalkboard SE", "Comic Sans MS", "Comic Neue", sans-serif;
+  letter-spacing: 0.08em;
+  text-indent: 0.08em;
+  white-space: nowrap;
+}
 #card {
   grid-area: card;
   width: 76vmin;
   height: 62vmin;
   padding-bottom: 12vmin;
-  background: var(--cream);
-  box-shadow: inset 0 -2.4vmin 0 var(--edge);
-  font: 700 38vmin/1 "Chalkboard SE", "Comic Sans MS", "Comic Neue", sans-serif;
-  letter-spacing: 3vmin;
-  text-indent: 3vmin;
-  white-space: nowrap;
 }
 
-.arrow {
+.block {
   display: grid;
   place-items: center;
   width: 20vmin;
@@ -68,15 +74,48 @@ button:focus-visible { outline: 6px solid #fff; outline-offset: 4px; }
   background: var(--go);
   box-shadow: inset 0 -1.8vmin 0 var(--go-edge), inset 0 1vmin 0 #ffd873;
 }
-.arrow svg { width: 58%; }
+.block svg { width: 58%; }
 #prev { grid-area: prev; }
 #next { grid-area: next; }
 #prev svg { transform: scaleX(-1); }
+#play, #back { position: absolute; top: 2vmin; right: 3vmin; width: 11vmin; height: 11vmin; }
+#back { right: auto; left: 3vmin; background: var(--cream); box-shadow: inset 0 -1.2vmin 0 var(--edge); }
+
+/* 遊戲 */
+#game { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5vmin; padding-top: 8vmin; }
+.stars { display: flex; font: 8vmin/1.1 system-ui, sans-serif; color: #ffffff80; }
+.stars .on, #clear .stars { color: #ffd640; text-shadow: 0 0.5vmin 0 #a86a00; }
+#stars { position: absolute; top: 3vmin; }
+#stars .on { animation: hop 0.5s; }
+#level { position: absolute; top: 4.5vmin; right: 4vmin; font: 700 5vmin/1.2 ui-rounded, system-ui, sans-serif; }
+#clear { display: flex; flex-direction: column; align-items: center; gap: 6vmin; }
+#clear .stars { font-size: 17vmin; animation: hop 0.6s 3; }
+#trophy { font-size: 26vmin; line-height: 1.1; }
+#trophy:not([hidden]) ~ .stars { font-size: 11vmin; }
+#trophy:not([hidden]) ~ #go { width: 20vmin; height: 20vmin; }
+#go { width: 28vmin; height: 28vmin; }
+#options { display: flex; gap: 4vmin; }
+.option { width: var(--w); height: var(--h); padding-bottom: calc(var(--h) * 0.18); }
+.option { --w: 38vmin; --h: 38vmin; --size: 18vmin; }
+.option:first-child:nth-last-child(2), .option:first-child:nth-last-child(2) + .option { --w: 50vmin; --h: 42vmin; --size: 24vmin; }
+.option:disabled { opacity: 0.3; animation: shake 0.4s; }
+.option.right { opacity: 1; background: #d9f5c4; box-shadow: inset 0 -2.4vmin 0 #6abf4b, 0 0 0 1.4vmin #6abf4b; animation: hop 0.5s 2; }
+
+@keyframes hop { 40% { transform: translateY(-3vmin); } }
+@keyframes shake { 25%, 75% { transform: translateX(-1.6vmin); } 50% { transform: translateX(1.6vmin); } }
 
 @media (orientation: portrait) {
-  #stage { grid-template: "card card" "prev next" / auto auto; row-gap: 8vmin; }
-  #card { width: 90vmin; height: 74vmin; font-size: 45vmin; }
-  .arrow { width: 28vmin; height: 28vmin; }
+  #cards { grid-template: "card card card" "prev play next" / auto auto auto; row-gap: 8vmin; }
+  #card { width: 90vmin; height: 74vmin; --size: 45vmin; }
+  #prev, #next { width: 28vmin; height: 28vmin; }
+  #play { grid-area: play; position: static; width: 20vmin; height: 20vmin; }
+  #options { gap: 3vmin; }
+  .option { --w: 29vmin; --h: 34vmin; --size: 14vmin; }
+  .option:first-child:nth-last-child(2), .option:first-child:nth-last-child(2) + .option { --w: 44vmin; --h: 44vmin; --size: 21vmin; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option, .stars, .stars .on { animation: none !important; }
 }
 
 .ground {

@@ -12,10 +12,23 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="stage">
-    <button id="prev" class="arrow" type="button" aria-label="上一張"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 2h3v2h3v2h3v4h-3v2H8v2H5z"/></svg></button>
+  <main id="cards">
+    <button id="prev" class="block" type="button" aria-label="上一張"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 2h3v2h3v2h3v4h-3v2H8v2H5z"/></svg></button>
     <button id="card" type="button" lang="en"></button>
-    <button id="next" class="arrow" type="button" aria-label="下一張"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 2h3v2h3v2h3v4h-3v2H8v2H5z"/></svg></button>
+    <button id="next" class="block" type="button" aria-label="下一張"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 2h3v2h3v2h3v4h-3v2H8v2H5z"/></svg></button>
+    <button id="play" class="block" type="button" aria-label="玩遊戲"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 3h10v1h1v2h1v7h-3v-1h-1v-2H5v2H4v1H1V6h1V4h1zM4 5v1H3v1h1v1h1V7h1V6H5V5zM10 7v1h1V7zM12 5v1h1V5z"/></svg></button>
+  </main>
+  <main id="game" hidden>
+    <button id="back" class="block" type="button" aria-label="回字卡"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7 2h2v2h2v2h2v2h1v2h-2v4H9v-3H7v3H4v-4H2V8h1V6h2V4h2z"/></svg></button>
+    <p id="stars" class="stars" aria-hidden="true"><span>★</span><span>★</span><span>★</span><span>★</span><span>★</span></p>
+    <p id="level"></p>
+    <button id="again" class="block" type="button" aria-label="再聽一次"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2 6h3V4h2V2h2v12H7v-2H5v-2H2zM11 5h1v6h-1zM13 3h1v10h-1z"/></svg></button>
+    <div id="options" lang="en"></div>
+    <div id="clear" hidden>
+      <p id="trophy" aria-hidden="true">🏆</p>
+      <p class="stars" aria-hidden="true"><span>★</span><span>★</span><span>★</span><span>★</span><span>★</span></p>
+      <button id="go" class="block" type="button" aria-label="下一關"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 2h3v2h3v2h3v4h-3v2H8v2H5z"/></svg></button>
+    </div>
   </main>
   <div class="ground" aria-hidden="true"></div>
   <script type="module" src="js/main.js"></script>
