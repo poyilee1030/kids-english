@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="apple-mobile-web-app-title" content="聲音測試">
+  <title>聲音測試</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; padding: 32px; font: 24px system-ui; background: #8ed4f5; color: #3a2b20; text-align: center; }
+    button { display: block; width: 100%; max-width: 640px; margin: 20px auto; padding: 32px; border: 0;
+      background: #f7b92e; box-shadow: inset 0 -10px 0 #c27f0c; font: 700 32px system-ui; color: inherit; touch-action: manipulation; }
+    button:active { transform: translateY(6px); }
+    #log { white-space: pre-line; font-size: 20px; }
+  </style>
+</head>
+<body>
+  <h1>聲音測試</h1>
+  <p id="mode"></p>
+  <button id="speech">1. 說英文「pig」</button>
+  <button id="web">2. 嗶一聲</button>
+  <button id="audio">3. 播放音檔(叮)</button>
+  <p id="log"></p>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+    $('mode').textContent = standalone ? '目前:從主畫面開啟' : '目前:在 Safari 裡開啟';
+    const lines = [];
+    function log(text) {
+      lines.unshift(text);
+      $('log').textContent = lines.slice(0, 8).join('\n');
+      // 順便寫進 Mac 上的伺服器紀錄,方便對照
+      fetch('log?' + encodeURIComponent((standalone ? '[主畫面] ' : '[Safari] ') + text)).catch(() => {});
+    }
+
+    $('speech').onclick = () => {
+      if (!window.speechSynthesis) return log('語音:不支援');
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance('Pig. Where is the pig?');
+      u.lang = 'en-US';
+      u.rate = 0.75;
+      const v = speechSynthesis.getVoices().filter((x) => x.lang.replace('_', '-') === 'en-US');
+      const pick = v.find((x) => x.name.startsWith('Samantha')) || v[0];
+      if (pick) u.voice = pick;
+      u.onstart = () => log('語音:開始(' + (pick ? pick.name : '預設聲音') + ')');
+      u.onend = () => log('語音:結束');
+      u.onerror = (e) => log('語音:錯誤 ' + e.error);
+      speechSynthesis.speak(u);
+    };
+
+    let ctx;
+    $('web').onclick = () => {
+      try {
+        ctx = ctx || new AudioContext();
+        ctx.resume();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        gain.gain.value = 0.2;
+        osc.frequency.value = 660;
+        osc.connect(gain).connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.4);
+        setTimeout(() => log('嗶聲:狀態 ' + ctx.state), 500);
+      } catch (e) { log('嗶聲:錯誤 ' + e.message); }
+    };
+
+    // 現場產生 0.6 秒的 WAV
+    function wav() {
+      const rate = 22050, n = rate * 0.6, view = new DataView(new ArrayBuffer(44 + n * 2));
+      const str = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+      str(0, 'RIFF'); view.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt ');
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+      str(36, 'data'); view.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) view.setInt16(44 + i * 2, Math.sin(i / rate * 2 * Math.PI * 988) * 12000 * Math.exp(-i / rate * 6), true);
+      return URL.createObjectURL(new Blob([view], { type: 'audio/wav' }));
+    }
+    const player = new Audio(wav());
+    player.onended = () => log('音檔:播完');
+    $('audio').onclick = () => {
+      player.currentTime = 0;
+      player.play().then(() => log('音檔:開始'), (e) => log('音檔:錯誤 ' + e.message));
+    };
+    log('頁面已開啟');
+  </script>
+</body>
+</html>

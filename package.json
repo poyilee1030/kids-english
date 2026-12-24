@@ -1,0 +1,12 @@
+{
+  "name": "kids-english",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.2" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs --check && node --test tests/*.test.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "serve": "python3 scripts/serve.py"
+  }
+}
