@@ -1,6 +1,6 @@
 // 離線快取。VERSION 由 `npm run build` 依檔案內容產生,不要手改;
 // 內容一變 VERSION 就變,iPad 才會抓到新版。
-const VERSION = '348ceec555c9';
+const VERSION = '2291896a1fe0';
 const PREFIX = 'block-buddies-';
 const FILES = [
   './',

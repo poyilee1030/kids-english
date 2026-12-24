@@ -142,7 +142,7 @@ function teach(id) {
       next.classList.remove('hidden');
     }, picture(id), english(id, 'word'));
     show('teach', homeButton(), card, next);
-    const intro = () => speak(`${word[id].say}. ${id}.`);
+    const intro = () => speak(id);
     onResume = intro;
     intro();
   });
@@ -156,7 +156,7 @@ function ask(target, index) {
     const say = () => {
       clearTimeout(reask);
       if (solved || mine !== scene) return;
-      speak(`${target}. Where is the ${target}?`);
+      speak(`Where is the ${target}?`);
       reask = setTimeout(say, REASK_MS);
     };
 

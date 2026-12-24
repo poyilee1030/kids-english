@@ -164,6 +164,8 @@ async function main() {
   for (let i = 0; i < 3; i++) {
     await screen('teach');
     const id = await run(`document.querySelector('.card').getAttribute('aria-label')`);
+    assert.equal(await run('__said.at(-1)'), id, '教新字時只說單字');
+    if (i === 0) assert.equal(await run('__said.length'), 1, '只說一次');
     assert.ok(await run(`document.querySelector('.next').classList.contains('hidden')`), '還沒點圖,箭頭不該出現');
     await tap('.card');
     if (i === 0) await fits('teach');
@@ -177,12 +179,12 @@ async function main() {
     await until(`stage.dataset.screen === 'quiz' && !document.querySelector('.card.right') && document.querySelectorAll('.progress .done').length === ${i}`, `第 ${i + 1} 題`);
     const target = await run('stage.dataset.target');
     targets.push(target);
-    assert.ok((await run('__said')).includes(`${target}. Where is the ${target}?`), '題目要唸出來');
+    assert.ok((await run('__said')).includes(`Where is the ${target}?`), '題目要唸出來');
     if (i === 0) {
       await fits('quiz');
       await tap(`.choices .card:not([data-word="${target}"])`);
       await until(`__said.some((t) => t.startsWith('That is '))`, '答錯時說出點到的字');
-      await until(`__said.at(-1) === '${target}. Where is the ${target}?'`, '答錯後再問一次');
+      await until(`__said.at(-1) === 'Where is the ${target}?'`, '答錯後再問一次');
     }
     await tap(`.card[data-word="${target}"]`);
     if (i === 1) await shot('quiz-right');
