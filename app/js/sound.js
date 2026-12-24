@@ -12,17 +12,63 @@ pickVoice();
 synth?.addEventListener?.('voiceschanged', pickVoice);
 
 /** 說一句英文,會打斷上一句。 */
-export function speak(text) {
+export function speak(text, { pitch = 1, rate = 0.75 } = {}) {
   if (!synth) return;
   if (!voice) pickVoice(); // iPad 剛開頁時清單常是空的,說話當下再找一次
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'en-US';
   if (voice) u.voice = voice;
-  u.rate = 0.75;
+  u.pitch = pitch;
+  u.rate = rate;
   synth.speak(u);
 }
 
 export function hush() {
   synth?.cancel();
+}
+
+// 每隻怪獸的聲音:pitch / rate 是說話的音調與速度,
+// chirp 是開口時的叫聲 [起始頻率, 結束頻率, 開始秒數, 長度]。
+export const VOICES = {
+  mossy: { pitch: 1.5, rate: 0.7, wave: 'triangle', chirp: [[440, 660, 0, 0.1], [660, 880, 0.12, 0.12]] },
+  bloop: { pitch: 1.85, rate: 0.95, wave: 'sine', chirp: [[300, 900, 0, 0.07], [380, 1100, 0.09, 0.07], [460, 1300, 0.18, 0.08]] },
+  ember: { pitch: 1.25, rate: 1.15, wave: 'triangle', chirp: [[260, 620, 0, 0.12], [620, 480, 0.12, 0.12]] },
+  zizzy: { pitch: 2, rate: 1.35, wave: 'square', chirp: [[1200, 1500, 0, 0.04], [900, 1300, 0.05, 0.04], [1300, 1700, 0.1, 0.04], [1000, 1900, 0.15, 0.07]] },
+  pebble: { pitch: 0.8, rate: 0.65, wave: 'triangle', chirp: [[200, 150, 0, 0.12], [240, 330, 0.14, 0.12]] },
+  puff: { pitch: 1.7, rate: 0.55, wave: 'sine', chirp: [[700, 1000, 0, 0.25]] },
+  twig: { pitch: 1.4, rate: 1, wave: 'sine', chirp: [[880, 700, 0, 0.09], [700, 1050, 0.1, 0.12]] },
+  chilly: { pitch: 2, rate: 0.8, wave: 'triangle', chirp: [[1000, 750, 0, 0.07], [1000, 750, 0.1, 0.07], [1100, 1500, 0.2, 0.08]] },
+};
+
+let audio = null;
+
+// 叫聲只是點綴:Web Audio 在某些 iOS 版本的主畫面 app 會沒聲音,失敗就算了。
+function chirp({ wave, chirp: notes }) {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+    for (const [from, to, at, length] of notes) {
+      const start = audio.currentTime + at;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(from, start);
+      osc.frequency.exponentialRampToValueAtTime(to, start + length);
+      const loud = wave === 'square' ? 0.05 : 0.18; // 方波聽起來比較大聲
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(loud, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + length);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(start);
+      osc.stop(start + length);
+    }
+  } catch {
+    // 沒有叫聲也還有 Hello。
+  }
+}
+
+export function sayHello(id) {
+  chirp(VOICES[id]);
+  speak('Hello!', VOICES[id]);
 }
