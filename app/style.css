@@ -1,5 +1,4 @@
 :root {
-  --sky: #8ed4f5;
   --cream: #fff6df;
   --ink: #3a2b20;
   --edge: #d9bd8b;
@@ -19,9 +18,8 @@ html, body {
   inset: 0;
   overflow: hidden;
   overscroll-behavior: none;
-  background: var(--sky);
+  background: #8ed4f5;
   color: var(--ink);
-  font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -30,21 +28,55 @@ html, body {
 
 button {
   border: 0;
-  background: none;
   padding: 0;
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
-
+button:active { transform: translateY(1vmin); }
 button:focus-visible { outline: 6px solid #fff; outline-offset: 4px; }
 
-.pixel {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  image-rendering: pixelated;
-  pointer-events: none;
+#stage {
+  position: absolute;
+  inset: env(safe-area-inset-top) 0 var(--soil);
+  display: grid;
+  grid-template: "prev card next" / auto auto auto;
+  place-content: center;
+  place-items: center;
+  gap: 4vmin;
+}
+
+/* 字型要像手寫:a、g 是單層的寫法,大寫 I 和小寫 l 分得出來。iPad 和 Mac 都內建 Chalkboard SE。 */
+#card {
+  grid-area: card;
+  width: 76vmin;
+  height: 62vmin;
+  padding-bottom: 12vmin;
+  background: var(--cream);
+  box-shadow: inset 0 -2.4vmin 0 var(--edge);
+  font: 700 38vmin/1 "Chalkboard SE", "Comic Sans MS", "Comic Neue", sans-serif;
+  letter-spacing: 3vmin;
+  text-indent: 3vmin;
+  white-space: nowrap;
+}
+
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 20vmin;
+  height: 20vmin;
+  background: var(--go);
+  box-shadow: inset 0 -1.8vmin 0 var(--go-edge), inset 0 1vmin 0 #ffd873;
+}
+.arrow svg { width: 58%; }
+#prev { grid-area: prev; }
+#next { grid-area: next; }
+#prev svg { transform: scaleX(-1); }
+
+@media (orientation: portrait) {
+  #stage { grid-template: "card card" "prev next" / auto auto; row-gap: 8vmin; }
+  #card { width: 90vmin; height: 74vmin; font-size: 45vmin; }
+  .arrow { width: 28vmin; height: 28vmin; }
 }
 
 .ground {
@@ -53,105 +85,4 @@ button:focus-visible { outline: 6px solid #fff; outline-offset: 4px; }
   height: var(--soil);
   background: var(--ground) 0 0 / auto var(--soil) repeat-x;
   image-rendering: pixelated;
-}
-
-#stage {
-  position: absolute;
-  inset: env(safe-area-inset-top) 0 var(--soil);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4vmin;
-  padding: 3vmin;
-}
-
-/* 方塊按鈕 */
-.block {
-  display: grid;
-  place-items: center;
-  width: 20vmin;
-  height: 20vmin;
-  background: var(--go);
-  box-shadow: inset 0 -1.8vmin 0 var(--go-edge), inset 0 1vmin 0 #ffd873;
-  color: var(--ink);
-}
-.block:active { transform: translateY(1vmin); }
-.block .icon { width: 58%; transform: translateY(-0.5vmin); }
-.icon svg { display: block; width: 100%; }
-.block.small { width: 11vmin; height: 11vmin; background: var(--cream); box-shadow: inset 0 -1.2vmin 0 var(--edge); }
-.corner { position: absolute; top: 3vmin; left: 3vmin; }
-.corner.right { left: auto; right: 3vmin; }
-
-/* 圖卡 */
-.card {
-  width: var(--card, 26vmin);
-  padding: 2.5vmin;
-  background: var(--cream);
-  box-shadow: inset 0 -1.6vmin 0 var(--edge);
-  padding-bottom: 4vmin;
-}
-.word { font-size: 6vmin; font-weight: 800; line-height: 1.2; text-align: center; }
-
-/* 首頁 */
-.hero { display: flex; align-items: flex-end; gap: 6vmin; }
-.hero > .pixel { width: 34vmin; }
-.play { width: 30vmin; height: 30vmin; }
-.shelf { display: grid; grid-template-columns: repeat(8, minmax(0, 11vmin)); gap: 1.4vmin; }
-.slot { position: relative; padding: 0.8vmin; background: #ffffff66; }
-.slot.empty .pixel { filter: brightness(0); opacity: 0.16; }
-.badge {
-  position: absolute; right: -0.6vmin; top: -0.6vmin; min-width: 4vmin; padding: 0 0.8vmin;
-  background: var(--go); font-size: 2.8vmin; font-weight: 800; line-height: 4vmin; text-align: center;
-}
-
-/* 單字本 */
-.grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 2vmin; --card: 21vmin; max-width: 125vmin; }
-.grid .card { padding: 1.4vmin 2vmin 2.4vmin; }
-.grid .word { font-size: 4vmin; }
-
-/* 教 */
-.teach { --card: 52vmin; }
-.teach .word { font-size: 11vmin; }
-.next { position: absolute; right: 4vmin; bottom: 4vmin; animation: nudge 1.2s steps(6) infinite; }
-.hidden { visibility: hidden; }
-
-/* 考 */
-.progress { position: absolute; top: 5.5vmin; display: flex; gap: 1vmin; }
-.progress span { width: 6vmin; height: 6vmin; background: #ffffff66; }
-.progress .done { background: #6abf4b; box-shadow: inset 0 -1vmin 0 #438d2b; }
-.quiz { padding-top: 14vmin; }
-.speaker { width: 17vmin; height: 17vmin; }
-.choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 3vmin; }
-.n2 { --card: 40vmin; }
-.n3 { --card: 36vmin; }
-.n4 { --card: 29vmin; }
-.choices .card { position: relative; transition: opacity 0.2s; }
-.choices .word { position: absolute; inset: auto 0 0; background: #6abf4b; color: #fff; }
-.card:disabled { opacity: 0.35; }
-.card.gone { opacity: 0; }
-.card.right { animation: hop 0.6s 2; }
-
-@media (orientation: portrait) {
-  .shelf { grid-template-columns: repeat(4, 17vmin); }
-  .n3, .n4 { --card: 33vmin; max-width: 75vmin; }
-}
-
-/* 孵蛋 */
-.egg, .buddy { width: 58vmin; }
-.egg { animation: wobble 1.6s ease-in-out infinite; }
-.shell { position: relative; }
-.crack { position: absolute; inset: 0; }
-
-.wobble { animation: wobble 2.4s ease-in-out infinite; transform-origin: 50% 95%; }
-.hop { animation: hop 0.5s; }
-.shake { animation: shake 0.4s; }
-
-@keyframes wobble { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-@keyframes hop { 40% { transform: translateY(-3vmin); } }
-@keyframes shake { 25%, 75% { transform: translateX(-1.6vmin); } 50% { transform: translateX(1.6vmin); } }
-@keyframes nudge { 50% { transform: translateX(1.4vmin); } }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -3,7 +3,6 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { deflateSync, crc32 } from 'node:zlib';
-import { SPRITES, pixelRows } from '../app/js/art.js';
 
 const app = new URL('../app/', import.meta.url);
 const read = (f) => readFileSync(new URL(f, app));
@@ -34,13 +33,13 @@ function png(size, pixelAt) {
   ]);
 }
 
-// 24×24 的構圖:天空、草地,中間站一隻 Mossy。
-const buddy = pixelRows('mossy');
+// 24×24 的構圖:天空、草地,中間一張寫著 A 的卡片。
+const A = ['...XX...', '..XXXX..', '.XX..XX.', 'XX....XX', 'XX....XX', 'XXXXXXXX', 'XX....XX', 'XX....XX', 'XX....XX'];
 const iconPixel = (x, y) => {
-  const c = buddy[y - 4]?.[x - 4];
-  if (c && c !== '.') return SPRITES.mossy.colors[c];
-  if (y >= 21) return '#94673d';
-  return y >= 19 ? '#5aad3d' : '#8ed4f5';
+  if (A[y - 6]?.[x - 8] === 'X') return '#c8372d';
+  if (x >= 4 && x < 20 && y >= 3 && y < 19) return y === 18 ? '#d9bd8b' : '#fff6df';
+  if (y >= 22) return '#94673d';
+  return y >= 20 ? '#5aad3d' : '#8ed4f5';
 };
 
 const check = process.argv.includes('--check');
