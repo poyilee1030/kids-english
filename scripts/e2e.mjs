@@ -92,8 +92,8 @@ async function main() {
   await resize(1080, 810); // iPad 9 橫放
   // 假的語音引擎:記下說了什麼、立刻說完。真正的發音要在 iPad 上用耳朵驗。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: `window.__said = [];
-      speechSynthesis.speak = (u) => { __said.push(u.text); setTimeout(() => u.onend?.(), 30); };`,
+    source: `window.__said = []; window.__tones = [];
+      speechSynthesis.speak = (u) => { __said.push(u.text); __tones.push(u.pitch + '/' + u.rate); setTimeout(() => u.onend?.(), 30); };`,
   });
 
   const run = async (expression) => {
@@ -133,7 +133,7 @@ async function main() {
       await resize(w, h);
       await sleep(150);
       const bad = await run(`(() => {
-        const nodes = [...document.querySelectorAll('button, .stars, #level, #trophy')].filter((n) => n.offsetWidth && getComputedStyle(n).visibility !== 'hidden');
+        const nodes = [...document.querySelectorAll('button, #title, .stars, #level, #prizes')].filter((n) => n.offsetWidth && getComputedStyle(n).visibility !== 'hidden');
         const box = (n) => { let x = 0, y = 0; for (let m = n; m; m = m.offsetParent) { x += m.offsetLeft; y += m.offsetTop; } return { l: x, t: y, r: x + n.offsetWidth, b: y + n.offsetHeight }; };
         const floor = document.querySelector('.ground').offsetTop + 1;
         const out = [];
@@ -160,8 +160,26 @@ async function main() {
   const said = () => run('__said.at(-1)');
 
   await cdp('Page.navigate', { url });
-  await shows('a');
+  await until(`document.querySelectorAll('.buddy').length === 4`, '首頁');
   assert.equal(await run('__said.length'), 0, '還沒點之前不出聲');
+  await fits('home');
+  // 把雲停在按鈕正上方,按鈕仍然要點得到。
+  assert.deepEqual(await run(`(() => {
+    const blocked = [];
+    for (const button of document.querySelectorAll('.menu button')) {
+      const r = button.getBoundingClientRect();
+      const cloud = document.querySelector('.cloud');
+      cloud.style.cssText = \`animation: none; left: \${r.x}px; top: \${r.y}px; width: \${r.width}px; height: \${r.height}px\`;
+      if (!button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) blocked.push(button.id);
+      cloud.style.cssText = '';
+    }
+    return blocked;
+  })()`), [], '雲擋住按鈕');
+  for (let n = 1; n <= 4; n++) await tap(`.buddy:nth-child(${n})`);
+  assert.deepEqual(await run('__said.splice(0)'), Array(4).fill('Hello!'));
+  await tap('#learn');
+  await shows('a');
+  assert.deepEqual(await run('__said.splice(0)'), ['a'], '進字卡就念目前的字母');
   await fits('a');
   await tap('#card');
   assert.equal(await said(), 'a');
@@ -183,6 +201,7 @@ async function main() {
   await shows('y');
 
   // 遊戲:選錯留在同一關、選對才過關;直到 2 選 1 和 3 選 1 都看過。
+  await tap('#cards-home');
   await tap('#play');
   const sizes = new Set();
   const lit = `document.querySelectorAll('#stars .on').length`;
@@ -221,16 +240,21 @@ async function main() {
     if (passed % 5 === 0) {
       await until(`!document.getElementById('clear').hidden`, '過關畫面');
       assert.equal(await said(), 'Great job!');
-      assert.equal(await run(`trophy.offsetWidth`), 0, '還沒全破不該有獎盃');
-      if (passed === 5) await fits('game-clear');
+      const nth = passed / 5;
+      assert.equal(await run(`document.querySelectorAll('#prizes .got').length`), nth, '收集到的獎品數');
+      if (nth === 1) {
+        await fits('game-clear');
+        await tap('#prize');
+        assert.equal(await said(), 'pickaxe', '點獎品念名稱');
+      }
       await tap('#go');
       assert.equal(await run('level.textContent'), `${passed / 5 + 1} / 10`);
       assert.equal(await run(lit), 0, '新的一關從 0 顆星開始');
     }
   }
-  // 答對後馬上離開,不能在字卡畫面冒出下一題的聲音。
+  // 答對後馬上離開,不能在首頁冒出下一題的聲音。
   await tap('#back');
-  await shows('y');
+  assert.ok(await run('home.offsetWidth > 0'), '回到首頁');
   await sleep(1500);
   assert.equal(await said(), 'Yes!');
 
@@ -246,7 +270,7 @@ async function main() {
     await tap('#back');
   }
 
-  // 第 10 關過了就是全破:獎盃 → 回字卡 → 下次從第 1 關開始。
+  // 第 10 關過了就是全破:收服怪獸 → 住進首頁 → 下次從第 1 關開始。
   await run(`localStorage.setItem('abc-level', '10')`);
   await tap('#play');
   for (let i = 0; i < 5; i++) {
@@ -255,12 +279,69 @@ async function main() {
   }
   await until(`!document.getElementById('clear').hidden`, '全破畫面');
   assert.equal(await said(), 'You did it!');
-  assert.ok(await run(`trophy.offsetWidth > 0`), '全破要有獎盃');
+  assert.equal(await run('prize.dataset.prize'), 'pebble', '最後一關收服怪獸');
+  await tap('#prize');
+  assert.equal(await said(), 'Hello!');
+  assert.equal(await run(`document.querySelectorAll('#prizes .got').length`), 10);
   await fits('game-finish');
   await tap('#go');
-  await shows('y');
+  assert.ok(await run('home.offsetWidth > 0'), '全破後回到首頁');
+  const buddies = `document.querySelectorAll('.buddy').length`;
+  assert.equal(await run(buddies), 5, '收服的怪獸住進首頁');
   await tap('#play');
   assert.equal(await run('level.textContent'), '1 / 10', '全破後從第 1 關開始');
+  await tap('#back');
+  await run(`localStorage.setItem('abc-wins', '7')`);
+  await tap('#play');
+  await tap('#back');
+  assert.equal(await run(buddies), 8, '最多八隻');
+  await fits('home-all');
+  await run('__tones.length = 0');
+  for (let n = 1; n <= 8; n++) await tap(`.buddy:nth-child(${n})`);
+  assert.equal(await run('new Set(__tones).size'), 8, '每隻怪獸的聲音都不同');
+
+  // 接字母:會往下掉、點錯不過關、落地後重來並再念一次、五顆星過關。
+  await run(`localStorage.removeItem('abc-level-fall')`);
+  await tap('#fall');
+  // 把每個字母快轉到掉落過程的某個位置(0 = 天空,1 = 地面)。
+  const dropTo = (part) => run(`document.querySelectorAll('.lane').forEach((l) => {
+    const a = l.getAnimations()[0]; const t = a.effect.getTiming(); a.currentTime = t.delay + t.duration * ${part};
+  })`);
+  for (let n = 1; n <= 5; n++) {
+    await until(`!document.querySelector('.right') && document.querySelectorAll('.lane').length > 1`, '字母掉下來');
+    const target = await run('game.dataset.target');
+    assert.equal(await said(), target);
+    await dropTo(0.4);
+    if (n === 1) {
+      const top = () => run(`document.querySelector('.option').getBoundingClientRect().top`);
+      const before = await top();
+      await sleep(400);
+      assert.ok((await top()) > before + 10, '字母要往下掉');
+      for (const [w, h] of [[810, 1080], [1080, 810]]) {
+        await resize(w, h);
+        assert.ok(await run(`[...document.querySelectorAll('.lane')].every((l) => l.firstChild.offsetWidth < l.offsetWidth)`), '跑道放得下');
+        await shot(`fall-${w}x${h}`);
+      }
+      await run('__said.length = 0');
+      await dropTo(0.995);
+      await until(`__said.length === 1 && __said[0] === '${target}'`, '落地後重來,再念一次');
+      await dropTo(0.4);
+      await tap(`.option:not([data-letter="${target}"])`);
+      assert.equal(await said(), target);
+      assert.equal(await run('game.dataset.target'), target, '點錯不能過關');
+      assert.equal(await run(lit), 0);
+    }
+    await tap(`.option[data-letter="${target}"]`);
+    assert.equal(await said(), 'Yes!');
+    assert.equal(await run(lit), n, '一次只加一顆星');
+  }
+  await until(`!document.getElementById('clear').hidden`, '接字母過關');
+  await fits('fall-clear');
+  await tap('#go');
+  assert.equal(await run('level.textContent'), '2 / 10');
+  await tap('#back');
+  await tap('#play');
+  assert.equal(await run('level.textContent'), '1 / 10', '兩個遊戲的關卡分開記');
   await tap('#back');
 
   // 關掉伺服器再重新載入 = 離線;同時確認會從上次的字母繼續。
@@ -270,6 +351,8 @@ async function main() {
   server.closeAllConnections();
   await cdp('Page.reload');
   await until('__said.length === 0', '重新載入');
+  await until(`${buddies} === 8`, '離線重開後怪獸還在');
+  await tap('#learn');
   await shows('y');
   await tap('#card');
   assert.equal(await said(), 'y');

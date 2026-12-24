@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { relative } from 'node:path';
+import { BUDDIES, MONSTERS, PRIZES, fullRows } from '../app/js/art.js';
 import { LETTERS, makeQuestion } from '../app/js/game.js';
 
 const app = fileURLToPath(new URL('../app/', import.meta.url));
@@ -39,4 +40,15 @@ test('每題 2 或 3 個不同字母、含答案、不連續同答案、聽起�
   assert.equal(targets.size, LETTERS.length);
   assert.ok(sizes[2] > 2000 && sizes[3] > 2000);
   for (const n of Object.values(places)) assert.ok(n > sizes[3] / 4, '答案的位置要平均');
+});
+
+test('九樣獎品加怪獸;每張圖都是 16×16、顏色都有定義', () => {
+  assert.equal(Object.keys(PRIZES).length, 9);
+  for (const [id, { colors, rows }] of Object.entries({ ...BUDDIES, ...MONSTERS, ...PRIZES })) {
+    assert.equal(rows.length, 16, id);
+    for (const row of fullRows(rows)) {
+      assert.equal(row.length, 16, `${id}: ${row}`);
+      for (const c of row) assert.ok(c === '.' || colors[c], `${id}: 沒有顏色 ${c}`);
+    }
+  }
 });

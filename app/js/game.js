@@ -19,3 +19,15 @@ export function makeQuestion(previous, rng = Math.random) {
   }
   return { target, options };
 }
+
+/** 接字母:第 1 關 9 秒落地,之後每關快一點,第 10 關 5.4 秒。 */
+export const fallSeconds = (level) => 9.4 - 0.4 * level;
+
+export function shuffle(items, rng = Math.random) {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
