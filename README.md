@@ -4,6 +4,8 @@
 
 一張卡一個字母(Aa–Zz),點卡片聽發音,左右箭頭換張。下次打開會從上次的字母繼續。
 
+按搖桿圖示玩遊戲:聽字母,從隨機 2–3 張卡裡選,選對得一顆星,五顆星過一關,共 10 關,會記住玩到第幾關。聽起來像的字母不會同題。
+
 **玩:** https://poyilee1030.github.io/kids-english/(iPad 用 Safari 打開 → 分享 → 加入主畫面)
 
 ## 開發
@@ -12,8 +14,8 @@
 
 ```sh
 npm run build   # 改過 app/ 之後必跑:產生圖示、更新離線快取版本
-npm test        # 離線清單、有沒有忘記 build
-npm run e2e     # 用 headless Chrome 翻完 26 張(--shots <資料夾> 可存截圖)
+npm test        # 出題規則、離線清單、有沒有忘記 build
+npm run e2e     # 用 headless Chrome 翻完 26 張、玩幾關(--shots <資料夾> 可存截圖)
 npm run serve   # 讓同一個 Wi-Fi 的 iPad 連進來試玩,port 8001
 ```
 
@@ -25,19 +27,20 @@ npm run serve   # 讓同一個 Wi-Fi 的 iPad 連進來試玩,port 8001
 
 | 路徑 | 內容 |
 |---|---|
-| `app/js/main.js` | 字卡與換張 |
+| `app/js/main.js` | 字卡與遊戲畫面 |
+| `app/js/game.js` | 出題規則(純函式) |
 | `app/js/sound.js` | 系統語音 |
 | `app/js/art.js` | 地面的點陣圖 |
 | `app/sw.js` | 離線快取 |
 | `sound-test/` | 單頁的發聲測試,用來排查 iPad 沒聲音 |
 
-上次看到的字母只存在裝置的 localStorage,不會上傳。
+上次看到的字母和關卡只存在裝置的 localStorage,不會上傳。
 
 送給語音引擎的是小寫字母:大寫的「A」會被 Samantha 多唸一個字(長度固定多約 0.45 秒,應該是「capital A」)。
 
 ## 驗證狀況(2026-12)
 
-- 已驗證:翻完 26 張、記住位置、離線重開、橫放與直放版面(headless Chrome,語音是模擬的);
+- 已驗證:翻完 26 張、遊戲過關與選錯、記住位置、離線重開、橫放與直放版面(headless Chrome,語音是模擬的);
   iPad 9 / iPadOS 27.3 的 Safari 可以正常發出語音、音效與音檔;
   從主畫面開啟、關掉重開後仍有聲音。
 - 尚未驗證:iPad 上的離線使用。

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { relative } from 'node:path';
+import { LETTERS, makeQuestion } from '../app/js/game.js';
 
 const app = fileURLToPath(new URL('../app/', import.meta.url));
 
@@ -13,4 +14,29 @@ test('離線清單和 app/ 裡的檔案一致', () => {
     .filter((f) => f.isFile() && !f.name.startsWith('.') && f.name !== 'sw.js')
     .map((f) => relative(app, `${f.parentPath}/${f.name}`));
   assert.deepEqual(listed.sort(), ['./', ...files].sort());
+});
+
+test('每題 2 或 3 個不同字母、含答案、不連續同答案、聽起來像的不同題', () => {
+  let seed = 11;
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const targets = new Set();
+  const sizes = { 2: 0, 3: 0 };
+  const places = { 0: 0, 1: 0, 2: 0 };
+  let previous;
+  for (let i = 0; i < 5000; i++) {
+    const { target, options } = makeQuestion(previous, rng);
+    sizes[options.length]++;
+    if (options.length === 3) places[options.indexOf(target)]++;
+    assert.ok(options.includes(target));
+    assert.equal(new Set(options).size, options.length);
+    assert.notEqual(target, previous);
+    for (const alike of ['bdpt', 'mn', 'ajk', 'cz']) {
+      assert.ok(options.filter((l) => alike.includes(l)).length <= 1, options.join());
+    }
+    targets.add(target);
+    previous = target;
+  }
+  assert.equal(targets.size, LETTERS.length);
+  assert.ok(sizes[2] > 2000 && sizes[3] > 2000);
+  for (const n of Object.values(places)) assert.ok(n > sizes[3] / 4, '答案的位置要平均');
 });
