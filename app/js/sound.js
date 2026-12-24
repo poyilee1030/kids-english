@@ -12,14 +12,17 @@ pickVoice();
 synth?.addEventListener?.('voiceschanged', pickVoice);
 
 /** 說一句英文,會打斷上一句。 */
-export function speak(text, { pitch = 1, rate = 0.75 } = {}) {
+export function speak(text, { pitch = 1, rate = 0.75, name, boy } = {}) {
   if (!synth) return;
   if (!voice) pickVoice(); // iPad 剛開頁時清單常是空的,說話當下再找一次
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-US';
-  if (voice) u.voice = voice;
-  u.pitch = pitch;
+  const own = name && synth.getVoices().find((v) => v.name.startsWith(name) && v.lang.startsWith('en'));
+  const chosen = own || voice;
+  u.lang = chosen?.lang ?? 'en-US';
+  if (chosen) u.voice = chosen;
+  // 裝置上沒有指定的男聲時,把預設的女聲壓低來代替。
+  u.pitch = boy && !own ? pitch / 2 : pitch;
   u.rate = rate;
   synth.speak(u);
 }
@@ -28,17 +31,18 @@ export function hush() {
   synth?.cancel();
 }
 
-// 每隻怪獸的聲音:pitch / rate 是說話的音調與速度,
+// 每隻怪獸的聲音:name 是系統語音的名字(iPadOS 27.3 內建),boy 是男生,
+// pitch / rate 是說話的音調與速度,
 // chirp 是開口時的叫聲 [起始頻率, 結束頻率, 開始秒數, 長度]。
 export const VOICES = {
-  mossy: { pitch: 1.5, rate: 0.7, wave: 'triangle', chirp: [[440, 660, 0, 0.1], [660, 880, 0.12, 0.12]] },
-  bloop: { pitch: 1.85, rate: 0.95, wave: 'sine', chirp: [[300, 900, 0, 0.07], [380, 1100, 0.09, 0.07], [460, 1300, 0.18, 0.08]] },
-  ember: { pitch: 1.25, rate: 1.15, wave: 'triangle', chirp: [[260, 620, 0, 0.12], [620, 480, 0.12, 0.12]] },
-  zizzy: { pitch: 2, rate: 1.35, wave: 'square', chirp: [[1200, 1500, 0, 0.04], [900, 1300, 0.05, 0.04], [1300, 1700, 0.1, 0.04], [1000, 1900, 0.15, 0.07]] },
-  pebble: { pitch: 0.8, rate: 0.65, wave: 'triangle', chirp: [[200, 150, 0, 0.12], [240, 330, 0.14, 0.12]] },
-  puff: { pitch: 1.7, rate: 0.55, wave: 'sine', chirp: [[700, 1000, 0, 0.25]] },
-  twig: { pitch: 1.4, rate: 1, wave: 'sine', chirp: [[880, 700, 0, 0.09], [700, 1050, 0.1, 0.12]] },
-  chilly: { pitch: 2, rate: 0.8, wave: 'triangle', chirp: [[1000, 750, 0, 0.07], [1000, 750, 0.1, 0.07], [1100, 1500, 0.2, 0.08]] },
+  mossy: { name: 'Moira', pitch: 1.5, rate: 0.75, wave: 'triangle', chirp: [[440, 660, 0, 0.1], [660, 880, 0.12, 0.12]] },
+  bloop: { name: 'Samantha', pitch: 1.85, rate: 0.95, wave: 'sine', chirp: [[300, 900, 0, 0.07], [380, 1100, 0.09, 0.07], [460, 1300, 0.18, 0.08]] },
+  ember: { name: 'Daniel', boy: true, pitch: 1.35, rate: 1, wave: 'triangle', chirp: [[260, 620, 0, 0.12], [620, 480, 0.12, 0.12]] },
+  zizzy: { name: 'Rishi', boy: true, pitch: 1.6, rate: 1.25, wave: 'square', chirp: [[1200, 1500, 0, 0.04], [900, 1300, 0.05, 0.04], [1300, 1700, 0.1, 0.04], [1000, 1900, 0.15, 0.07]] },
+  pebble: { name: 'Daniel', boy: true, pitch: 0.8, rate: 0.65, wave: 'triangle', chirp: [[200, 150, 0, 0.12], [240, 330, 0.14, 0.12]] },
+  puff: { name: 'Tessa', pitch: 1.6, rate: 0.65, wave: 'sine', chirp: [[700, 1000, 0, 0.25]] },
+  twig: { name: 'Rishi', boy: true, pitch: 1.2, rate: 0.85, wave: 'sine', chirp: [[880, 700, 0, 0.09], [700, 1050, 0.1, 0.12]] },
+  chilly: { name: 'Karen', pitch: 1.8, rate: 0.9, wave: 'triangle', chirp: [[1000, 750, 0, 0.07], [1000, 750, 0.1, 0.07], [1100, 1500, 0.2, 0.08]] },
 };
 
 let audio = null;

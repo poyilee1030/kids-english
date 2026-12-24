@@ -93,7 +93,7 @@ async function main() {
   // 假的語音引擎:記下說了什麼、立刻說完。真正的發音要在 iPad 上用耳朵驗。
   await cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `window.__said = []; window.__tones = [];
-      speechSynthesis.speak = (u) => { __said.push(u.text); __tones.push(u.pitch + '/' + u.rate); setTimeout(() => u.onend?.(), 30); };`,
+      speechSynthesis.speak = (u) => { __said.push(u.text); __tones.push({ voice: u.voice?.name ?? '', pitch: u.pitch, rate: u.rate }); setTimeout(() => u.onend?.(), 30); };`,
   });
 
   const run = async (expression) => {
@@ -298,7 +298,14 @@ async function main() {
   await fits('home-all');
   await run('__tones.length = 0');
   for (let n = 1; n <= 8; n++) await tap(`.buddy:nth-child(${n})`);
-  assert.equal(await run('new Set(__tones).size'), 8, '每隻怪獸的聲音都不同');
+  const tones = await run('__tones');
+  assert.equal(new Set(tones.map((t) => JSON.stringify(t))).size, 8, '每隻怪獸的聲音都不同');
+  // 首頁順序:草 水 火 電 石 雲 鹿 企鵝;火、電、石、鹿是男生。
+  tones.forEach(({ voice, pitch }, i) => {
+    const isBoy = /^(Daniel|Rishi)/.test(voice) || pitch <= 0.8;
+    assert.equal(isBoy, [2, 3, 4, 6].includes(i), `第 ${i + 1} 隻的男女聲:${voice} ${pitch}`);
+  });
+  console.log('怪獸的聲音', tones.map((t) => `${t.voice || '預設'} ${t.pitch.toFixed(2)}`).join(', '));
 
   // 接字母:會往下掉、點錯不過關、落地後重來並再念一次、五顆星過關。
   await run(`localStorage.removeItem('abc-level-fall')`);
