@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Block Buddies</title>
-  <meta name="description" content="給小小孩的英文單字遊戲">
+  <title>ABC</title>
+  <meta name="description" content="A 到 Z 的字母發音卡">
   <meta name="theme-color" content="#8ed4f5">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
@@ -12,7 +12,11 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="stage"></main>
+  <main id="stage">
+    <button id="prev" class="arrow" type="button" aria-label="上一張"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 2h3v2h3v2h3v4h-3v2H8v2H5z"/></svg></button>
+    <button id="card" type="button" lang="en"></button>
+    <button id="next" class="arrow" type="button" aria-label="下一張"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 2h3v2h3v2h3v4h-3v2H8v2H5z"/></svg></button>
+  </main>
   <div class="ground" aria-hidden="true"></div>
   <script type="module" src="js/main.js"></script>
 </body>

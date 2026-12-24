@@ -1,4 +1,4 @@
-// 用 headless Chrome 真的玩一輪:教 → 考(故意答錯一題)→ 孵蛋 → 重新載入看存檔 → 關掉伺服器看離線。
+// 用 headless Chrome 真的翻完 26 張字卡,再關掉伺服器重新載入看離線。
 // 零相依:直接講 DevTools Protocol。截圖放在 --shots <資料夾>(選用)。
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -121,7 +121,6 @@ async function main() {
     await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });
     await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
-  const screen = (name) => until(`stage.dataset.screen === '${name}'`, `畫面 ${name}`);
   const shot = async (name) => {
     if (!shotDir) return;
     await sleep(350);
@@ -134,7 +133,7 @@ async function main() {
       await resize(w, h);
       await sleep(150);
       const bad = await run(`(() => {
-        const nodes = [...document.querySelectorAll('button, .progress, .shelf, .hero')].filter((n) => getComputedStyle(n).visibility !== 'hidden');
+        const nodes = [...document.querySelectorAll('button')].filter((n) => getComputedStyle(n).visibility !== 'hidden');
         const box = (n) => { let x = 0, y = 0; for (let m = n; m; m = m.offsetParent) { x += m.offsetLeft; y += m.offsetTop; } return { l: x, t: y, r: x + n.offsetWidth, b: y + n.offsetHeight }; };
         const floor = document.querySelector('.ground').offsetTop + 1;
         const out = [];
@@ -156,88 +155,43 @@ async function main() {
     await sleep(150);
   };
 
+  const letters = 'abcdefghijklmnopqrstuvwxyz';
+  const shows = (l) => until(`card.textContent === '${l.toUpperCase()}${l}'`, `字卡 ${l}`);
+  const said = () => run('__said.at(-1)');
+
   await cdp('Page.navigate', { url });
-  await screen('home');
-  await fits('home-first');
-  await tap('.play');
+  await shows('a');
+  assert.equal(await run('__said.length'), 0, '還沒點之前不出聲');
+  await fits('a');
+  await tap('#card');
+  assert.equal(await said(), 'a');
 
-  for (let i = 0; i < 3; i++) {
-    await screen('teach');
-    const id = await run(`document.querySelector('.card').getAttribute('aria-label')`);
-    assert.equal(await run('__said.at(-1)'), id, '教新字時只說單字');
-    if (i === 0) assert.equal(await run('__said.length'), 1, '只說一次');
-    assert.ok(await run(`document.querySelector('.next').classList.contains('hidden')`), '還沒點圖,箭頭不該出現');
-    await tap('.card');
-    if (i === 0) await fits('teach');
-    await tap('.next');
-    await until(`document.querySelector('.card')?.getAttribute('aria-label') !== '${id}'`, '下一張');
+  for (const l of letters.slice(1)) {
+    await tap('#next');
+    await shows(l);
+    assert.equal(await said(), l);
+    const [need, room] = await run('[card.scrollWidth, card.clientWidth]');
+    assert.ok(need <= room, `${l} 超出卡片`);
+    if (l === 'w' || l === 'l' || l === 'g') await fits(l);
   }
+  assert.equal(await run('__said.length'), 26, '每張只唸一次');
+  await tap('#next');
+  await shows('a');
+  await tap('#prev');
+  await shows('z');
+  await tap('#prev');
+  await shows('y');
 
-  const targets = [];
-  for (let i = 0; i < 6; i++) {
-    // 答對的慶祝畫面(.right)換掉之後,才算到了下一題。
-    await until(`stage.dataset.screen === 'quiz' && !document.querySelector('.card.right') && document.querySelectorAll('.progress .done').length === ${i}`, `第 ${i + 1} 題`);
-    const target = await run('stage.dataset.target');
-    targets.push(target);
-    assert.ok((await run('__said')).includes(`Where is the ${target}?`), '題目要唸出來');
-    if (i === 0) {
-      await fits('quiz');
-      await tap(`.choices .card:not([data-word="${target}"])`);
-      await until(`__said.some((t) => t.startsWith('That is '))`, '答錯時說出點到的字');
-      await until(`__said.at(-1) === 'Where is the ${target}?'`, '答錯後再問一次');
-    }
-    await tap(`.card[data-word="${target}"]`);
-    if (i === 1) await shot('quiz-right');
-  }
-
-  await screen('hatch');
-  await tap('.egg');
-  await tap('.egg');
-  await fits('hatch-cracked');
-  await tap('.egg');
-  await until(`__said.at(-1) === 'Hello! I am Mossy!'`, '夥伴打招呼');
-  await until(`!!document.querySelector('.next')`, '完成按鈕');
-  await fits('hatch-buddy');
-  await tap('.next');
-  await screen('home');
-
-  const saved = JSON.parse(await run(`localStorage.getItem('block-buddies')`));
-  assert.equal(saved.rounds, 1);
-  assert.deepEqual(saved.creatures, { mossy: 1 });
-  assert.deepEqual(Object.values(saved.words).map((w) => w.asked), [2, 2, 2]);
-  assert.equal(saved.words[targets[0]].box, 1, '第一題答錯過,box 應該比別人少');
-
-  // 關掉伺服器再重新載入 = 離線
+  // 關掉伺服器再重新載入 = 離線;同時確認會從上次的字母繼續。
   await run('navigator.serviceWorker.ready.then(() => true)');
   await until('!!navigator.serviceWorker.controller', 'service worker 接手');
   server.close();
   server.closeAllConnections();
   await cdp('Page.reload');
-  await sleep(500);
-  await screen('home');
-  assert.equal(await run(`document.querySelectorAll('.slot:not(.empty)').length`), 1, '離線重開後夥伴還在');
-  await fits('home-after');
-
-  // 進度很後面的樣子:全部學會、夥伴重複,4 選 1。
-  await run(`(() => {
-    const s = JSON.parse(localStorage.getItem('block-buddies'));
-    for (const id of ['pig','cow','sheep','cat','dog','egg','chicken','tree','apple','sun']) s.words[id] = { box: 3, asked: 5, last: 1 };
-    for (const id of ['mossy','bloop','pebble','ember','puff','twig','zizzy','chilly']) s.creatures[id] = 12;
-    localStorage.setItem('block-buddies', JSON.stringify(s));
-  })()`);
-  await cdp('Page.reload');
-  await sleep(500);
-  await screen('home');
-  await fits('home-full');
-  await tap('.corner.right');
-  await screen('book');
-  await fits('book');
-  await tap('.corner');
-  await screen('home');
-  await tap('.play');
-  await screen('quiz');
-  assert.equal(await run(`document.querySelectorAll('.choices .card').length`), 4);
-  await fits('quiz-four');
+  await until('__said.length === 0', '重新載入');
+  await shows('y');
+  await tap('#card');
+  assert.equal(await said(), 'y');
 
   assert.deepEqual(problems, [], '頁面有 JS 錯誤');
   ws.close();
