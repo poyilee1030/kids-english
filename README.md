@@ -5,6 +5,8 @@
 看圖聽發音 → 聽單字點圖片 → 每輪 6 題結束孵出一隻夥伴。
 目前有 10 個單字、8 隻夥伴。所有圖都是原創點陣圖。
 
+**玩:** https://poyilee1030.github.io/kids-english/(iPad 用 Safari 打開 → 分享 → 加入主畫面)
+
 ## 開發
 
 需要 Node.js 22.2 以上;試玩伺服器需要 Python 3,`e2e` 需要 Chrome。
@@ -17,6 +19,8 @@ npm run serve   # 讓同一個 Wi-Fi 的 iPad 連進來試玩,port 8001
 ```
 
 不是 macOS 時,用環境變數 `CHROME` 指定 Chrome 執行檔,再跑 `npm run e2e`。
+
+合併到 `main` 後,GitHub Actions 會跑 `npm test`,通過才發布 `app/` 到 GitHub Pages。
 
 ## 結構
 
@@ -34,6 +38,6 @@ npm run serve   # 讓同一個 Wi-Fi 的 iPad 連進來試玩,port 8001
 ## 驗證狀況(2026-12)
 
 - 已驗證:遊戲流程、存檔、離線重開、橫放與直放版面(headless Chrome,語音是模擬的);
-  iPad 9 / iPadOS 27.3 的 Safari 可以正常發出語音、音效與音檔。
-- 尚未驗證:在 iPad 上從主畫面開啟、關掉重開後的聲音;iPad 上的離線使用(需要 https 網址)。
-- 尚未部署。
+  iPad 9 / iPadOS 27.3 的 Safari 可以正常發出語音、音效與音檔;
+  從主畫面開啟、關掉重開後仍有聲音。
+- 尚未驗證:iPad 上的離線使用。
