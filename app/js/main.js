@@ -1,11 +1,21 @@
-import { LETTERS, fallSeconds, makeQuestion, shuffle } from './game.js';
+import { LETTERS, fallSeconds, glyphAt, makeQuestion, shuffle, starsIn, writeStage } from './game.js';
 import { BUDDIES, MONSTERS, PRIZES, groundUrl, letterBlockUrl, sceneUrl, spriteUrl } from './art.js';
 import { speak, hush, sayHello } from './sound.js';
+import { writeOn } from './write.js';
 
 const COLORS = ['#c8372d', '#1f6fb2', '#2f7d32', '#7a3fb0', '#b3560a'];
 const LETTER_KEY = 'abc-letter';
-const LEVEL_KEYS = { pick: 'abc-level', fall: 'abc-level-fall' };
-const WINS_KEY = 'abc-wins';
+const LEVEL_KEYS = { pick: 'abc-level', fall: 'abc-level-fall', write: 'abc-level-write' };
+const SEEN_KEY = 'abc-seen';
+const MONSTERS_KEY = 'abc-monsters';
+
+// 四個大關卡,各有一隻完成後才收服得到的怪獸。
+const STAGES = {
+  cards: { button: 'learn', monster: 'pebble' },
+  pick: { button: 'play', monster: 'puff' },
+  fall: { button: 'fall', monster: 'twig' },
+  write: { button: 'write', monster: 'chilly' },
+};
 
 const $ = (id) => document.getElementById(id);
 const card = $('card');
@@ -58,10 +68,17 @@ function drawScene() {
 }
 
 $('title').append(...Object.entries(TITLE).map(([letter, colors]) => pixelArt(letterBlockUrl(letter, colors))));
-/** 全破次數 = 收服的怪獸數(收集完之後會重複遇到)。 */
-function wins() {
-  const n = Number(load(WINS_KEY));
-  return Number.isInteger(n) && n > 0 ? n : 0;
+
+function collected() {
+  const names = Object.keys(MONSTERS);
+  const saved = load(MONSTERS_KEY);
+  if (saved !== null) return names.filter((name) => saved.split(',').includes(name));
+  // 舊版只記全破幾次、照順序送怪獸;已經收服的要留著。
+  return names.slice(0, Math.max(0, Number.parseInt(load('abc-wins'), 10) || 0));
+}
+
+function collect(stage) {
+  save(MONSTERS_KEY, [...new Set([...collected(), STAGES[stage].monster])].join(','));
 }
 
 function makeBuddy([id, sprite]) {
@@ -79,13 +96,21 @@ function makeBuddy([id, sprite]) {
   return buddy;
 }
 
-function showBuddies() {
-  const all = [...Object.entries(BUDDIES), ...Object.entries(MONSTERS).slice(0, wins())];
+function showHome() {
+  const mine = collected();
+  const all = [...Object.entries(BUDDIES), ...mine.map((name) => [name, MONSTERS[name]])];
   $('buddies').style.setProperty('--n', all.length);
   $('buddies').replaceChildren(...all.map(makeBuddy));
+  // 每個大關卡按鈕角落放牠的怪獸:還沒收服是黑影。
+  for (const { button, monster } of Object.values(STAGES)) {
+    $(button).querySelector('.badge')?.remove();
+    const badge = pixelArt(spriteUrl(MONSTERS[monster]));
+    badge.className = mine.includes(monster) ? 'badge got' : 'badge';
+    $(button).append(badge);
+  }
 }
 
-showBuddies();
+showHome();
 drawScene();
 addEventListener('resize', drawScene);
 
@@ -103,7 +128,32 @@ function show() {
 }
 
 // 用小寫送給語音引擎:有些聲音會把單獨的大寫字母唸成「capital A」。
-const say = () => speak(LETTERS[index]);
+function say() {
+  const letter = LETTERS[index];
+  speak(letter);
+  const seen = load(SEEN_KEY) ?? '';
+  if (seen.includes(letter)) return;
+  save(SEEN_KEY, seen + letter);
+  showSeen();
+  if (seen.length + 1 === LETTERS.length) finishCards();
+}
+
+/** 卡片底邊的綠色長度 = 26 個字母看過幾個。 */
+function showSeen() {
+  card.style.setProperty('--seen', (load(SEEN_KEY) ?? '').length / LETTERS.length);
+}
+
+/** 26 個字母都聽過了:收服字卡的怪獸。 */
+function finishCards() {
+  collect('cards');
+  nextTimer = setTimeout(() => {
+    mode = 'cards';
+    level = LEVELS;
+    $('game').dataset.mode = mode;
+    open('game');
+    celebrate();
+  }, NEXT_MS);
+}
 
 function move(step) {
   index = (index + step + LETTERS.length) % LETTERS.length;
@@ -115,32 +165,37 @@ card.onclick = say;
 $('prev').onclick = () => move(-1);
 $('next').onclick = () => move(1);
 
-// ── 遊戲:聽字母,選對得一顆星,五顆星過一關,共十關 ──
-const STARS_PER_LEVEL = 5;
+// ── 遊戲:答對(或寫完)得一顆星,集滿星星過一關,共十關 ──
 const PRIZE_NAMES = Object.keys(PRIZES);
 const LEVELS = PRIZE_NAMES.length + 1; // 每關一樣獎品,最後一關是怪獸
 const NEXT_MS = 1300;
-let mode = 'pick'; // pick:選字母;fall:接天上掉下來的字母
+let mode = 'pick'; // 見 STAGES
 let question = null;
 let stars = 0;
 let level = 1;
 let nextTimer;
+let won = false; // 答對後、下一題出來前的空檔
+let writing = null; // 正在寫的字母
 
-const ask = () => speak(question.target);
+const ask = () => speak(question.target.toLowerCase());
 
 function showStars() {
-  [...$('stars').children].forEach((star, i) => star.classList.toggle('on', i < stars));
+  const row = $('stars');
+  while (row.children.length > starsIn(mode, level)) row.lastChild.remove();
+  while (row.children.length < starsIn(mode, level)) row.append(row.firstChild.cloneNode(true));
+  [...row.children].forEach((star, i) => star.classList.toggle('on', i < stars));
   $('level').textContent = `${level} / ${LEVELS}`;
 }
 
 function showClear(cleared) {
   $('clear').hidden = !cleared;
-  $('again').hidden = $('options').hidden = cleared;
+  $('again').hidden = cleared;
+  $('options').hidden = cleared || mode === 'write';
+  $('paper').hidden = cleared || mode !== 'write';
 }
 
-let monster; // 這一輪最後一關會遇到的怪獸
-
 function showPrize() {
+  const { monster } = STAGES[mode];
   const sprites = [...Object.values(PRIZES), MONSTERS[monster]];
   const isMonster = level === LEVELS;
   $('prize').dataset.prize = isMonster ? monster : PRIZE_NAMES[level - 1];
@@ -155,17 +210,38 @@ function showPrize() {
 
 function startLevel(n) {
   level = n;
-  const names = Object.keys(MONSTERS);
-  monster = names[wins() % names.length];
   stars = 0;
   showStars();
   showClear(false);
   nextQuestion();
 }
 
+function celebrate() {
+  showPrize();
+  showClear(true);
+  speak(level < LEVELS ? 'Great job!' : 'You did it!');
+}
+
 function nextQuestion() {
-  question = makeQuestion(question?.target);
+  won = false;
+  if (mode === 'write') question = { target: glyphAt(level, stars) };
+  else question = makeQuestion(question?.target);
   $('game').dataset.target = question.target;
+  if (mode === 'write') showPaper();
+  else showOptions();
+  ask();
+}
+
+function showPaper() {
+  writing?.stop();
+  writing = writeOn($('board'), $('sample'), question.target, {
+    color: color(question.target.toLowerCase()),
+    stage: writeStage(level),
+    onDone: win,
+  });
+}
+
+function showOptions() {
   const options = question.options.map((letter) => {
     const option = document.createElement('button');
     option.type = 'button';
@@ -177,7 +253,6 @@ function nextQuestion() {
     return option;
   });
   $('options').replaceChildren(...(mode === 'fall' ? dropFromSky(options) : options));
-  ask();
 }
 
 /** 每個字母一條跑道,錯開時間往下掉;掉到地面就從天空再來一次,不算輸。 */
@@ -208,26 +283,29 @@ function choose(option) {
   }
   for (const o of document.querySelectorAll('.option')) o.disabled = true;
   option.classList.add('right');
+  win();
+}
+
+function win() {
+  won = true;
   stars++;
   showStars();
   speak('Yes!');
-  if (stars < STARS_PER_LEVEL) {
+  if (stars < starsIn(mode, level)) {
     nextTimer = setTimeout(nextQuestion, NEXT_MS);
     return;
   }
-  if (level === LEVELS) save(WINS_KEY, wins() + 1);
+  if (level === LEVELS) collect(mode);
   // 一過關就存,慶祝畫面還沒按箭頭就離開也算數;全破後下次從第 1 關開始。
   save(LEVEL_KEYS[mode], level < LEVELS ? level + 1 : 1);
-  nextTimer = setTimeout(() => {
-    showPrize();
-    showClear(true);
-    speak(level < LEVELS ? 'Great job!' : 'You did it!');
-  }, NEXT_MS);
+  nextTimer = setTimeout(celebrate, NEXT_MS);
 }
 
 $('again').onclick = () => {
   // 答對後等下一關的空檔不重念,才不會蓋掉 Yes!
-  if (!document.querySelector('.right')) ask();
+  if (won) return;
+  ask();
+  if (mode === 'write') writing.peek();
 };
 
 function startGame(which) {
@@ -239,13 +317,15 @@ function startGame(which) {
 }
 $('play').onclick = () => startGame('pick');
 $('fall').onclick = () => startGame('fall');
+$('write').onclick = () => startGame('write');
 
 $('go').onclick = () => (level < LEVELS ? startLevel(level + 1) : goHome());
 
 function goHome() {
   clearTimeout(nextTimer);
   hush();
-  showBuddies();
+  writing?.stop();
+  showHome();
   open('home');
 }
 $('back').onclick = goHome;
@@ -258,3 +338,4 @@ if (location.protocol === 'https:' || location.hostname === 'localhost') {
   navigator.serviceWorker?.register('sw.js');
 }
 show();
+showSeen();
