@@ -81,3 +81,23 @@ test('描寫:順著描會完成,手離開可以接著寫,抄近路或在遠處�
   go(tracer, 40, 80);
   assert.ok(tracer.done);
 });
+
+test('描寫:短的筆畫反著寫、在終點一直點都不算,點一下就寫好 i 的點', () => {
+  const bar = Array.from({ length: 33 }, (_, x) => [x, 50]); // 最短的橫線
+  for (const tolerance of [13, 17]) {
+    for (const step of [0.5, 1, 2, 4, 8]) {
+      const back = createTracer(bar, tolerance);
+      for (let x = 32; x >= 0; x -= step) back.move([x, 50]);
+      assert.ok(!back.done, `反著寫,容許 ${tolerance}、間隔 ${step}`);
+      const forward = createTracer(bar, tolerance);
+      for (let x = 0; x <= 32; x += step) forward.move([x, 50]);
+      assert.ok(forward.done, `順著寫,容許 ${tolerance}、間隔 ${step}`);
+    }
+    const taps = createTracer(bar, tolerance);
+    for (let n = 0; n < 5; n++) { taps.move([32, 50]); taps.lift(); }
+    assert.ok(!taps.done, '一直點終點');
+  }
+  const dot = createTracer([[50, 28], [50, 29]]);
+  dot.move([55, 33]);
+  assert.ok(dot.done);
+});

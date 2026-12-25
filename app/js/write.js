@@ -59,18 +59,28 @@ export const GLYPHS = {
 
 const TOLERANCE = 13; // 離線多遠還算描到(字高是 80)
 const FREE_TOLERANCE = 17; // 沒有線可以描的時候放寬一點
+const MIN_MOVE = 2; // 比這還小的移動當成手抖,不拿來判斷方向
 const STUCK_MS = 7000; // 停這麼久沒進展就給提示
 const PEEK_MS = 3000; // 憑記憶寫之前,範例出現多久
 
-/** 一筆的描寫進度。points 是沿著筆畫、每隔 1 單位的點;只能順著方向往前。 */
-export function createTracer(points, tolerance = TOLERANCE) {
+/**
+ * 一筆的描寫進度。points 是沿著筆畫、每隔 1 單位的點,at 是已經寫到第幾點。
+ * 手指要先回到寫到的地方,而且順著筆畫的方向移動,進度才會往前。
+ */
+export function createTracer(points, tolerance = TOLERANCE, at = 0) {
   const ahead = tolerance + 1; // 一次最多往前看多遠:不能抄近路跳到終點
   const end = points.length - 1;
-  let at = 0;
+  const isDot = end <= tolerance; // i、j 的點沒有方向
   let last = null;
-  const touch = ([x, y]) => {
+  let caughtUp = false; // 這次下筆後,手指到過寫到的地方了沒
+  const near = (i, [x, y]) => Math.hypot(points[i][0] - x, points[i][1] - y) <= tolerance;
+  const along = (i, [dx, dy]) => dx * (points[i][0] - points[i - 1][0]) + dy * (points[i][1] - points[i - 1][1]) > 0;
+  /** direction 是手指移動的方向;剛下筆還沒有方向時是 null。 */
+  const touch = (point, direction) => {
+    caughtUp ||= near(at, point);
+    if (!caughtUp) return;
     for (let i = Math.min(at + ahead, end); i > at; i--) {
-      if (Math.hypot(points[i][0] - x, points[i][1] - y) <= tolerance) {
+      if (near(i, point) && (isDot || !direction || along(i, direction))) {
         at = i;
         return;
       }
@@ -81,15 +91,23 @@ export function createTracer(points, tolerance = TOLERANCE) {
     get done() { return at === end; },
     /** 手指移到 point;動得快時,把中間補起來。 */
     move(point) {
-      const from = last ?? point;
-      const steps = Math.ceil(Math.hypot(point[0] - from[0], point[1] - from[1]) / 4) || 1;
-      for (let s = 1; s <= steps; s++) {
-        touch([from[0] + ((point[0] - from[0]) * s) / steps, from[1] + ((point[1] - from[1]) * s) / steps]);
+      if (!last) {
+        last = point;
+        touch(point, null);
+        return;
       }
+      const [dx, dy] = [point[0] - last[0], point[1] - last[1]];
+      const distance = Math.hypot(dx, dy);
+      if (distance < MIN_MOVE) return;
+      const steps = Math.ceil(distance / 4);
+      for (let s = 1; s <= steps; s++) touch([last[0] + (dx * s) / steps, last[1] + (dy * s) / steps], [dx, dy]);
       last = point;
     },
     /** 手離開:進度保留,下次可以接著寫。 */
-    lift() { last = null; },
+    lift() {
+      last = null;
+      caughtUp = false;
+    },
   };
 }
 
@@ -143,6 +161,7 @@ export function writeOn(board, sample, char, { color, stage, onDone }) {
   let points;
   let tracer;
   let pointer = null;
+  let touchedAt = 0; // 這次下筆之前寫到哪裡
   let frame = 0;
   let offset = [0, 0];
   let misses = 0;
@@ -159,9 +178,11 @@ export function writeOn(board, sample, char, { color, stage, onDone }) {
     board.classList.toggle('assist', on);
   }
 
+  const trace = (at) => createTracer(points, free ? FREE_TOLERANCE : TOLERANCE, at);
+
   function paint() {
     const ink = inks[stroke];
-    if (tracer.at > 0) ink.setAttribute('visibility', 'visible');
+    ink.setAttribute('visibility', tracer.at > 0 ? 'visible' : 'hidden');
     ink.setAttribute('stroke-dasharray', tracer.done ? 'none' : `${tracer.at} 999`);
     start.setAttribute('transform', `translate(${points[tracer.at].join(' ')})`);
   }
@@ -173,6 +194,7 @@ export function writeOn(board, sample, char, { color, stage, onDone }) {
 
   function nextStroke() {
     stroke++;
+    pointer = null; // 每一筆都要重新下筆,上一筆剩下的移動不算
     misses = 0;
     progressAt = performance.now();
     assist(false);
@@ -185,7 +207,7 @@ export function writeOn(board, sample, char, { color, stage, onDone }) {
       return;
     }
     points = pointsAlong(inks[stroke]);
-    tracer = createTracer(points, free ? FREE_TOLERANCE : TOLERANCE);
+    tracer = trace(0);
     guide.setAttribute('d', strokes[stroke]);
     number.textContent = stroke + 1;
     board.dataset.stroke = stroke;
@@ -221,7 +243,7 @@ export function writeOn(board, sample, char, { color, stage, onDone }) {
       paint();
       if (tracer.done) {
         nextStroke();
-        if (stroke === strokes.length) return;
+        return;
       }
     }
     trail.setAttribute('points', trailPoints.join(' '));
@@ -230,8 +252,13 @@ export function writeOn(board, sample, char, { color, stage, onDone }) {
   board.onpointerdown = (e) => {
     e.preventDefault();
     // 一次只認一根手指;但 Apple Pencil 優先,手掌先碰到也沒關係。
-    if (pointer !== null && e.pointerType !== 'pen') return;
+    if (pointer !== null) {
+      if (e.pointerType !== 'pen') return;
+      tracer = trace(touchedAt); // 手掌畫到的不算
+      paint();
+    }
     pointer = e.pointerId;
+    touchedAt = tracer.at;
     board.setPointerCapture(pointer);
     tracer.lift();
     clearTrail();
@@ -247,8 +274,7 @@ export function writeOn(board, sample, char, { color, stage, onDone }) {
     // 沒有線可描時,下筆就會往前一點點;走不到一半就算沒寫好,重寫這一筆。
     if (stage >= 3 && tracer.at < (points.length - 1) / 2 && !board.classList.contains('assist')) {
       misses++;
-      tracer = createTracer(points, free ? FREE_TOLERANCE : TOLERANCE);
-      inks[stroke].setAttribute('visibility', 'hidden');
+      tracer = trace(0);
       paint();
       if (misses >= 2) assist(true);
     }

@@ -416,6 +416,7 @@ async function write({ run, until, tap, shot, fits, said, cdp }) {
     for (const p of screen.slice(1)) await touch('touchMove', [p]);
     await touch('touchEnd', []);
   };
+  const onScreen = ([x, y]) => run(`(() => { const p = new DOMPoint(${x}, ${y}).matrixTransform(board.getScreenCTM()); return { x: p.x, y: p.y }; })()`);
   const strokePoints = () => run(`(() => {
     const g = board.querySelector('.guide'); const n = g.getTotalLength(); const k = Math.max(1, Math.round(n / 9));
     return Array.from({ length: k + 1 }, (_, i) => { const p = g.getPointAtLength(n * i / k); return [p.x + (i % 2 ? 3 : -3), p.y]; });
@@ -483,6 +484,25 @@ async function write({ run, until, tap, shot, fits, said, cdp }) {
   assert.equal(await run(lit), 1, '只有起點');
   await tap('#back');
   assert.deepEqual(await stageAt(7, 'p'), { ghost: false, dots: false, start: false, sample: true });
+  // 寫完一筆才放手,不能算成下一筆寫錯:真的寫錯一次還不會有提示。
+  await drag(await strokePoints());
+  assert.equal(await run('Number(board.dataset.stroke)'), 1);
+  await drag([[100, 60], [104, 62]]);
+  assert.equal(await shown('.guide'), false, '只寫錯一次,還不給提示');
+  await tap('#back');
+  // 手掌先碰到紙,Apple Pencil 接手:字要移到筆尖,手掌畫的不算。
+  await stageAt(7, 'p');
+  await touch('touchStart', [await onScreen([80, 60])]);
+  assert.equal(await run(`board.querySelectorAll('.ink[visibility="visible"]').length`), 1, '手掌真的有畫到');
+  const pen = async (type, point, buttons) => cdp('Input.dispatchMouseEvent', { type, ...(await onScreen(point)), button: 'left', buttons, clickCount: 1, pointerType: 'pen' });
+  const penStroke = await strokePoints();
+  await pen('mousePressed', penStroke[0], 1);
+  for (const p of penStroke.slice(1)) await pen('mouseMoved', p, 1);
+  await pen('mouseReleased', penStroke.at(-1), 0);
+  await touch('touchEnd', []);
+  assert.equal(await run('Number(board.dataset.stroke)'), 1, '手掌先碰到,筆還是寫得到');
+  await tap('#back');
+  await stageAt(7, 'p');
   // 沒有起點:寫在旁邊一點也算;整個字會跟著下筆的位置。
   await writeLetter(-22, 6);
   assert.equal(await run(lit), 1, '寫在別的位置也算');
@@ -497,6 +517,15 @@ async function write({ run, until, tap, shot, fits, said, cdp }) {
   assert.equal(await run(`board.querySelector('.glyph').hasAttribute('transform')`), false, '提示要對齊格線');
   await writeLetter();
   assert.equal(await run(lit), 2, '有提示就寫得完');
+  await tap('#back');
+
+  // u 的彎寫到底,右邊那一豎不能跟著自動完成。
+  await stageAt(9, 'u');
+  await drag(await strokePoints());
+  assert.equal(await run('Number(board.dataset.stroke)'), 1, 'u 還有第二筆');
+  assert.equal(await run(lit), 0, 'u 還沒寫完');
+  await drag(await strokePoints());
+  assert.equal(await run(lit), 1);
   await tap('#back');
 
   // 第 10 關:範例只出現 3 秒,按喇叭再看一次;寫完 X x Y y Z z 收服企鵝怪。
@@ -544,6 +573,11 @@ async function write({ run, until, tap, shot, fits, said, cdp }) {
       const jump = createTracer(points);
       jump.move(points[0]); jump.lift(); jump.move(points.at(-1));
       if (points.length > 45 && jump.done) wrong.push(char + (i + 1) + ' 可以抄近路');
+      if (points.length > 2) for (const tolerance of [13, 17]) for (const step of [1, 2, 4, 8]) {
+        const back = createTracer(points, tolerance);
+        for (let n = points.length - 1; n >= 0; n -= step) back.move(points[n]);
+        if (back.done) wrong.push(char + (i + 1) + ' 可以倒著寫');
+      }
     });
     return [Object.keys(GLYPHS).length, wrong];
   })()`);
