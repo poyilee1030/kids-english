@@ -58,14 +58,17 @@ main img { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixela
 #title img { width: 21vmin; animation: bob 2.4s ease-in-out infinite; }
 #title img:nth-child(2) { animation-delay: -0.8s; }
 #title img:nth-child(3) { animation-delay: -1.6s; }
-.menu { display: flex; gap: 5vmin; }
-.menu .block { width: 30vmin; height: 30vmin; }
+.menu { display: flex; gap: 4.5vmin; }
+.menu .block { position: relative; width: 27vmin; height: 27vmin; }
+#home .badge { position: absolute; right: -2vmin; bottom: -2vmin; width: 12vmin; filter: brightness(0); opacity: 0.45; }
+#home .badge.got { filter: none; opacity: 1; }
+#write { background: #86cc5c; box-shadow: inset 0 -1.8vmin 0 #4b8c2b, inset 0 1vmin 0 #c0eba2; }
 #learn {
   background: var(--cream);
   box-shadow: inset 0 -1.8vmin 0 var(--edge), inset 0 1vmin 0 #fff;
   padding-bottom: 5vmin;
   color: #c8372d;
-  font: 700 17vmin/1 "Chalkboard SE", "Comic Sans MS", "Comic Neue", sans-serif;
+  font: 700 15vmin/1 "Chalkboard SE", "Comic Sans MS", "Comic Neue", sans-serif;
 }
 #play { animation: pulse 1.6s ease-in-out infinite; }
 #fall { background: #58b7ea; box-shadow: inset 0 -1.8vmin 0 #2477a8, inset 0 1vmin 0 #a5dcf8; }
@@ -127,6 +130,9 @@ main img { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixela
 #prev { grid-area: prev; }
 #next { grid-area: next; }
 #prev svg { transform: scaleX(-1); }
+/* 底邊的綠色 = 26 個字母看過多少 */
+#card { position: relative; }
+#card::after { content: ""; position: absolute; left: 0; bottom: 0; width: calc(var(--seen, 0) * 100%); height: 2.4vmin; background: #6abf4b; }
 #cards-home, #back { position: absolute; top: 2vmin; left: 3vmin; width: 11vmin; height: 11vmin; background: var(--cream); box-shadow: inset 0 -1.2vmin 0 var(--edge); }
 
 /* 遊戲 */
@@ -152,8 +158,38 @@ main img { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixela
 
 /* 接字母:字母從天空掉到地面。喇叭移到上方,讓出跑道。 */
 [data-mode="fall"] #options { position: absolute; inset: 0; gap: 0; overflow: hidden; }
-[data-mode="fall"] #again { position: absolute; top: 2vmin; left: 16vmin; width: 11vmin; height: 11vmin; box-shadow: inset 0 -1.2vmin 0 var(--go-edge); }
+:is([data-mode="fall"], [data-mode="write"]) #again { position: absolute; top: 2vmin; left: 16vmin; width: 11vmin; height: 11vmin; box-shadow: inset 0 -1.2vmin 0 var(--go-edge); }
 [data-mode="fall"] :is(#back, #again, #stars, #level) { z-index: 1; }
+/* 寫字母 */
+[data-mode="write"] { padding-top: 13vmin !important; }
+[data-mode="write"] #stars { font-size: 7vmin; top: 3.6vmin; }
+#paper { width: 104vmin; height: 74vmin; background: var(--cream); box-shadow: inset 0 -2vmin 0 var(--edge); }
+#board { display: block; width: 100%; height: 100%; touch-action: none; }
+#paper { position: relative; }
+#paper :is(path, polyline) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#board .line { stroke: #9ccbd8; stroke-width: 0.8; }
+#board .middle { stroke-dasharray: 4 3; }
+#board .ghost { stroke: #eadcb6; stroke-width: 15; }
+#board .dots { stroke: #d3bd8a; stroke-width: 2.6; stroke-dasharray: 0.1 6; }
+#board .ink, #sample path { stroke-width: 15; }
+#board .trail { stroke: #3a2b2038; stroke-width: 5; }
+#board .guide { stroke: #ffffffd0; stroke-width: 1.6; stroke-dasharray: 0.1 4.5; }
+#board .hint { fill: #ff9d2e; opacity: 0.75; }
+#board .start circle { fill: #2f9e44; stroke: #fff; stroke-width: 1.4; }
+#board .start text { fill: #fff; font: 700 10px system-ui, sans-serif; text-anchor: middle; }
+/* 每個階段少一點幫助;.assist 是卡住時把虛線、起點、示範叫回來 */
+#board:not([data-stage="1"]) .ghost, #board:not([data-stage="2"]) .dots { display: none; }
+#board:not([data-stage="1"]) .guide { stroke: #a57f3c; stroke-width: 2.6; stroke-dasharray: 0.1 6; }
+#board:is([data-stage="3"], [data-stage="4"], [data-stage="5"]):not(.assist) :is(.guide, .hint) { display: none; }
+#board:is([data-stage="4"], [data-stage="5"]):not(.assist) .start { display: none; }
+#sample { position: absolute; top: 1.5vmin; right: 1.5vmin; width: 15vmin; padding: 1vmin; background: #fff; box-shadow: 0 0 0 0.6vmin var(--edge); pointer-events: none; }
+#sample:is([data-stage="1"], [data-stage="2"]) { display: none; }
+#sample[data-stage="5"]:not(.peek) { visibility: hidden; }
+#board.written { animation: hop 0.5s 2; }
+
+/* 字卡全部看完的慶祝畫面:只有怪獸,沒有星星和關卡 */
+[data-mode="cards"] :is(#stars, #level, #prizes) { display: none; }
+
 .lane { flex: 1; display: flex; justify-content: center; align-items: flex-start; height: 100%; pointer-events: none; animation: fall linear infinite backwards; }
 .lane .option { --w: 29vmin; --h: 29vmin; --size: 14vmin; pointer-events: auto; }
 #options:has(.right) .lane { animation-play-state: paused; }
@@ -169,9 +205,11 @@ main img { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixela
   #title img { width: 27vmin; }
   #home { gap: 8vmin; padding-top: 18vmin; }
   .sun { top: 3vmin; right: 5vmin; width: 11vmin; height: 11vmin; }
-  .menu { gap: 3.5vmin; }
-  .menu .block { width: 28vmin; height: 28vmin; }
-  #learn { font-size: 15vmin; }
+  .menu { gap: 3vmin; }
+  .menu .block { width: 21.5vmin; height: 21.5vmin; }
+  #home .badge { width: 11vmin; }
+  #paper { width: 94vmin; height: 98vmin; }
+  #learn { font-size: 12vmin; }
   #cards-home { grid-area: home; position: static; width: 20vmin; height: 20vmin; }
   #clear { gap: 7vmin; }
   #prize { width: 56vmin; }

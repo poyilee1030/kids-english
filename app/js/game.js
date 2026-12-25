@@ -31,3 +31,15 @@ export function shuffle(items, rng = Math.random) {
   }
   return a;
 }
+
+/** 寫字母共 10 關,順序是 A a B b … Z z;每關 5 個,第 5、10 關 6 個,剛好寫完 52 個。 */
+export function glyphAt(level, nth) {
+  const at = (level - 1) * 5 + (level > 5 ? 1 : 0) + nth;
+  const letter = LETTERS[at >> 1];
+  return at % 2 ? letter : letter.toUpperCase();
+}
+
+/** 寫字母的階段,每兩關少一點幫助:1 描粗線、2 描虛線、3 有起點、4 看範例、5 憑記憶。 */
+export const writeStage = (level) => Math.ceil(level / 2);
+
+export const starsIn = (mode, level) => (mode === 'write' && level % 5 === 0 ? 6 : 5);

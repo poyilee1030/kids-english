@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const APP = fileURLToPath(new URL('../app', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const SCENARIOS = { games, write };
+const scenario = process.argv.slice(2).find((a) => Object.hasOwn(SCENARIOS, a));
 const shotsAt = process.argv.indexOf('--shots');
 const shotDir = shotsAt > 0 ? process.argv[shotsAt + 1] : null;
 
@@ -133,7 +135,7 @@ async function main() {
       await resize(w, h);
       await sleep(150);
       const bad = await run(`(() => {
-        const nodes = [...document.querySelectorAll('button, #title, .stars, #level, #prizes')].filter((n) => n.offsetWidth && getComputedStyle(n).visibility !== 'hidden');
+        const nodes = [...document.querySelectorAll('button, #title, .stars, #level, #prizes, #paper')].filter((n) => n.offsetWidth && getComputedStyle(n).visibility !== 'hidden');
         const box = (n) => { let x = 0, y = 0; for (let m = n; m; m = m.offsetParent) { x += m.offsetLeft; y += m.offsetTop; } return { l: x, t: y, r: x + n.offsetWidth, b: y + n.offsetHeight }; };
         const floor = document.querySelector('.ground').offsetTop + 1;
         const out = [];
@@ -155,12 +157,19 @@ async function main() {
     await sleep(150);
   };
 
-  const letters = 'abcdefghijklmnopqrstuvwxyz';
-  const shows = (l) => until(`card.textContent === '${l.toUpperCase()}${l}'`, `字卡 ${l}`);
-  const said = () => run('__said.at(-1)');
-
   await cdp('Page.navigate', { url });
   await until(`document.querySelectorAll('.buddy').length === 4`, '首頁');
+  const said = () => run('__said.at(-1)');
+  await SCENARIOS[scenario]({ run, until, tap, resize, shot, fits, said, cdp });
+  assert.deepEqual(problems, [], '頁面有 JS 錯誤');
+  ws.close();
+}
+
+// ── 情境一:首頁、字卡、選字母、接字母、離線 ──
+async function games({ run, until, tap, resize, shot, fits, said, cdp }) {
+  const letters = 'abcdefghijklmnopqrstuvwxyz';
+  const shows = (l) => until(`card.textContent === '${l.toUpperCase()}${l}'`, `字卡 ${l}`);
+
   assert.equal(await run('__said.length'), 0, '還沒點之前不出聲');
   await fits('home');
   // 把雲停在按鈕正上方,按鈕仍然要點得到。
@@ -177,6 +186,7 @@ async function main() {
   })()`), [], '雲擋住按鈕');
   for (let n = 1; n <= 4; n++) await tap(`.buddy:nth-child(${n})`);
   assert.deepEqual(await run('__said.splice(0)'), Array(4).fill('Hello!'));
+  await run(`localStorage.setItem('abc-seen', '${letters}')`); // 字卡收服怪獸在另一個情境測
   await tap('#learn');
   await shows('a');
   assert.deepEqual(await run('__said.splice(0)'), ['a'], '進字卡就念目前的字母');
@@ -279,7 +289,7 @@ async function main() {
   }
   await until(`!document.getElementById('clear').hidden`, '全破畫面');
   assert.equal(await said(), 'You did it!');
-  assert.equal(await run('prize.dataset.prize'), 'pebble', '最後一關收服怪獸');
+  assert.equal(await run('prize.dataset.prize'), 'puff', '選字母的怪獸');
   await tap('#prize');
   assert.equal(await said(), 'Hello!');
   assert.equal(await run(`document.querySelectorAll('#prizes .got').length`), 10);
@@ -291,10 +301,10 @@ async function main() {
   await tap('#play');
   assert.equal(await run('level.textContent'), '1 / 10', '全破後從第 1 關開始');
   await tap('#back');
-  await run(`localStorage.setItem('abc-wins', '7')`);
+  await run(`localStorage.setItem('abc-monsters', 'pebble,puff,twig,chilly')`);
   await tap('#play');
   await tap('#back');
-  assert.equal(await run(buddies), 8, '最多八隻');
+  assert.equal(await run(buddies), 8, '四隻都收服');
   await fits('home-all');
   await run('__tones.length = 0');
   for (let n = 1; n <= 8; n++) await tap(`.buddy:nth-child(${n})`);
@@ -364,14 +374,203 @@ async function main() {
   await tap('#card');
   assert.equal(await said(), 'y');
 
-  assert.deepEqual(problems, [], '頁面有 JS 錯誤');
-  ws.close();
 }
 
+// ── 情境二:字卡收服怪獸、寫字母、舊存檔 ──
+async function write({ run, until, tap, shot, fits, said, cdp }) {
+  const buddies = `document.querySelectorAll('.buddy').length`;
+  const badges = `[...document.querySelectorAll('.menu button')].filter((b) => b.querySelector('.badge.got')).map((b) => b.id).join()`;
+  const lit = `document.querySelectorAll('#stars .on').length`;
+  const cleared = `!document.getElementById('clear').hidden`;
+
+  // 26 張都聽過 → 收服石頭怪,只慶祝一次。
+  assert.equal(await run(badges), '', '一開始都還沒收服');
+  await tap('#learn');
+  for (let i = 0; i < 25; i++) {
+    await tap('#next');
+    if (i === 11) {
+      assert.equal(await run(`parseFloat(getComputedStyle(card, '::after').width) / card.offsetWidth`).then((n) => n.toFixed(2)), '0.50', '聽過 13 張,進度一半');
+      await shot('cards-half');
+    }
+  }
+  await until(cleared, '看完字卡');
+  assert.equal(await said(), 'You did it!');
+  assert.equal(await run('prize.dataset.prize'), 'pebble');
+  await fits('cards-finish');
+  await tap('#go');
+  assert.equal(await run(buddies), 5);
+  assert.equal(await run(badges), 'learn');
+  await tap('#learn');
+  await tap('#next');
+  await sleep(1500);
+  assert.ok(await run('cards.offsetWidth > 0'), '第二次看完不再慶祝');
+  await tap('#cards-home');
+
+  // 真的用觸控描:points 是 board 座標。
+  const touch = (type, touchPoints) => cdp('Input.dispatchTouchEvent', { type, touchPoints });
+  const drag = async (points) => {
+    const screen = await run(`${JSON.stringify(points)}.map(([x, y]) => {
+      const p = new DOMPoint(x, y).matrixTransform(board.getScreenCTM()); return { x: p.x, y: p.y };
+    })`);
+    await touch('touchStart', [screen[0]]);
+    for (const p of screen.slice(1)) await touch('touchMove', [p]);
+    await touch('touchEnd', []);
+  };
+  const strokePoints = () => run(`(() => {
+    const g = board.querySelector('.guide'); const n = g.getTotalLength(); const k = Math.max(1, Math.round(n / 9));
+    return Array.from({ length: k + 1 }, (_, i) => { const p = g.getPointAtLength(n * i / k); return [p.x + (i % 2 ? 3 : -3), p.y]; });
+  })()`);
+  const shown = (selector) => run(`(() => { const n = document.querySelector('${selector}'); const s = getComputedStyle(n);
+    return n.getClientRects().length > 0 && s.visibility !== 'hidden'; })()`);
+  const writeLetter = async (dx = 0, dy = 0) => {
+    const strokes = await run(`board.querySelectorAll('.ink').length`);
+    for (let i = 0; i < strokes; i++) {
+      assert.equal(await run('Number(board.dataset.stroke)'), i, '一筆一筆照順序');
+      await drag((await strokePoints()).map(([x, y]) => [x + dx, y + dy]));
+    }
+  };
+  const nextLetter = (char) => until(`game.dataset.target === '${char}' && !board.classList.contains('written') && !paper.hidden`, `寫 ${char}`);
+
+  await tap('#write');
+  await nextLetter('A');
+  assert.equal(await said(), 'a', '念小寫,不會唸成 capital A');
+  await fits('write');
+  await drag([[-20, 110], [0, 120], [110, 110], [110, 20]]);
+  assert.equal(await run(`board.querySelectorAll('.ink[visibility="visible"]').length`), 0, '在旁邊亂畫不算');
+  await drag((await strokePoints()).reverse());
+  assert.equal(await run('Number(board.dataset.stroke)'), 0, '反方向不算');
+  // 寫一半手離開,進度要留著,可以接著寫。
+  const first = await strokePoints();
+  await drag(first.slice(0, 5));
+  assert.equal(await run('Number(board.dataset.stroke)'), 0);
+  await shot('write-half');
+  await drag(first.slice(4));
+  assert.equal(await run('Number(board.dataset.stroke)'), 1, '接著寫完第一筆');
+  await drag(await strokePoints());
+  await drag(await strokePoints());
+  assert.equal(await said(), 'Yes!');
+  assert.equal(await run(lit), 1);
+  await shot('write-done');
+  for (const char of 'aBbC') {
+    await nextLetter(char);
+    await writeLetter();
+  }
+  await until(cleared, '寫字母第 1 關');
+  assert.equal(await run('prize.dataset.prize'), 'pickaxe');
+  await tap('#go');
+  await nextLetter('c');
+  assert.equal(await run('level.textContent'), '2 / 10');
+  await tap('#back');
+
+  // 每兩關少一點幫助。
+  const stageAt = async (level, char) => {
+    await run(`localStorage.setItem('abc-level-write', '${level}')`);
+    await tap('#write');
+    await nextLetter(char);
+    await shot(`write-level-${level}`);
+    const see = {};
+    for (const [name, selector] of Object.entries({ ghost: '.ghost', dots: '.dots', start: '.start', sample: '#sample' })) see[name] = await shown(selector);
+    return see;
+  };
+  assert.deepEqual(await stageAt(1, 'A'), { ghost: true, dots: false, start: true, sample: false });
+  await tap('#back');
+  assert.deepEqual(await stageAt(3, 'F'), { ghost: false, dots: true, start: true, sample: false });
+  await writeLetter();
+  assert.equal(await run(lit), 1, '描虛線');
+  await tap('#back');
+  assert.deepEqual(await stageAt(5, 'K'), { ghost: false, dots: false, start: true, sample: true });
+  await writeLetter();
+  assert.equal(await run(lit), 1, '只有起點');
+  await tap('#back');
+  assert.deepEqual(await stageAt(7, 'p'), { ghost: false, dots: false, start: false, sample: true });
+  // 沒有起點:寫在旁邊一點也算;整個字會跟著下筆的位置。
+  await writeLetter(-22, 6);
+  assert.equal(await run(lit), 1, '寫在別的位置也算');
+  await nextLetter('Q');
+  // 亂寫兩次就出現提示,照著提示寫得完。
+  for (let i = 0; i < 2; i++) {
+    assert.equal(await shown('.guide'), false);
+    await drag([[50, 60], [60, 62], [70, 60]]);
+  }
+  assert.ok((await shown('.guide')) && (await shown('.start')), '寫錯兩次給提示');
+  await shot('write-assist');
+  assert.equal(await run(`board.querySelector('.glyph').hasAttribute('transform')`), false, '提示要對齊格線');
+  await writeLetter();
+  assert.equal(await run(lit), 2, '有提示就寫得完');
+  await tap('#back');
+
+  // 第 10 關:範例只出現 3 秒,按喇叭再看一次;寫完 X x Y y Z z 收服企鵝怪。
+  assert.deepEqual(await stageAt(10, 'X'), { ghost: false, dots: false, start: false, sample: true });
+  await fits('write-six');
+  await sleep(2800);
+  assert.equal(await shown('#sample'), false, '範例會消失');
+  await shot('write-blank');
+  await tap('#again');
+  assert.equal(await shown('#sample'), true, '按喇叭再看一次');
+  await until(`board.classList.contains('assist')`, '停太久自動給提示');
+  assert.equal(await run('stars.children.length'), 6);
+  // 有尾巴的字母不能被紙邊切掉(紙的底邊有 2vmin 的陰影)。
+  assert.ok(await run(`(() => {
+    const y = new DOMPoint(0, 121 + 7.5).matrixTransform(board.getScreenCTM()).y;
+    return y <= paper.getBoundingClientRect().bottom - innerHeight * 0.02;
+  })()`), '尾巴放得下');
+  for (const char of 'XxYyZz') {
+    await nextLetter(char);
+    if (char === 'y') await shot('write-y');
+    await writeLetter(10, -4);
+  }
+  await until(cleared, '寫字母全破');
+  assert.equal(await run('prize.dataset.prize'), 'chilly');
+  await tap('#go');
+  assert.equal(await run(buddies), 6);
+  assert.equal(await run(badges), 'learn,write');
+  await shot('home-two');
+  await tap('#play');
+  assert.equal(await run('stars.children.length'), 5, '別的遊戲還是五顆星');
+  await tap('#back');
+
+  // 52 個字母,沿著線走都要寫得完、倒著走都寫不完(點除外)。
+  const wrong = await run(`(async () => {
+    const { GLYPHS, createTracer, pointsAlong } = await import('/js/write.js');
+    const wrong = [];
+    for (const [char, strokes] of Object.entries(GLYPHS)) strokes.forEach((d, i) => {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', d);
+      const points = pointsAlong(path);
+      const forward = createTracer(points);
+      points.forEach(([x, y], n) => forward.move([x + 6 * Math.sin(n / 5), y + 6 * Math.cos(n / 7)]));
+      forward.move(points.at(-1));
+      if (!forward.done) wrong.push(char + (i + 1) + ' 寫不完');
+      const jump = createTracer(points);
+      jump.move(points[0]); jump.lift(); jump.move(points.at(-1));
+      if (points.length > 45 && jump.done) wrong.push(char + (i + 1) + ' 可以抄近路');
+    });
+    return [Object.keys(GLYPHS).length, wrong];
+  })()`);
+  assert.deepEqual(wrong, [52, []]);
+
+  // 舊版存檔只有全破次數:已收服的怪獸要留著。
+  await run(`localStorage.removeItem('abc-monsters'); localStorage.setItem('abc-wins', '2')`);
+  await cdp('Page.reload');
+  await until(`${buddies} === 6 && ${badges.replace('.join()', ".join() === 'learn,play'")}`, '舊存檔的怪獸');
+}
+
+/** 沒指定情境:每個情境各開一個程序、同時跑。 */
+async function runAll() {
+  const codes = await Promise.all(Object.keys(SCENARIOS).map((name) => new Promise((resolve) => {
+    spawn(process.execPath, [fileURLToPath(import.meta.url), name, ...process.argv.slice(2)], { stdio: 'inherit' }).on('exit', resolve);
+  })));
+  process.exit(codes.every((code) => code === 0) ? 0 : 1);
+}
+
+if (!scenario) {
+  clearTimeout(watchdog);
+  await runAll();
+}
 let failed = false;
 try {
   await main();
-  console.log('e2e 通過');
+  console.log(`e2e ${scenario} 通過`);
 } catch (error) {
   failed = true;
   console.error(error);

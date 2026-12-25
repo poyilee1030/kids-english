@@ -1,6 +1,6 @@
 // 離線快取。VERSION 由 `npm run build` 依檔案內容產生,不要手改;
 // 內容一變 VERSION 就變,iPad 才會抓到新版。
-const VERSION = '6a86e95fc7e1';
+const VERSION = '97995b5786d4';
 const PREFIX = 'block-buddies-'; // 沿用舊名,才清得掉舊版的快取
 const FILES = [
   './',
@@ -9,6 +9,7 @@ const FILES = [
   'manifest.webmanifest',
   'js/main.js',
   'js/game.js',
+  'js/write.js',
   'js/art.js',
   'js/sound.js',
   'icons/icon-192.png',
